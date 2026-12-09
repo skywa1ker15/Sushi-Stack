@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'none'">
+<title>Sushi Stack</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <button class="icon-btn" data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button>
+    <div class="hud-mid">
+      <div id="hud-title"></div>
+      <div class="bar" id="hud-barwrap"><i id="hud-bar"></i></div>
+      <div id="hud-count"></div>
+    </div>
+    <div class="hud-right">
+      <div id="hud-lives"></div>
+      <div class="pill small"><span class="ico coin"></span><span id="hud-coins">0</span></div>
+    </div>
+  </div>
+  <div id="hud-score">0</div>
+  <div id="tap-hint" class="hidden">TAP to drop!</div>
+</div>
+
+<section id="home" class="screen"></section>
+<section id="map" class="screen solid hidden"></section>
+<section id="collection" class="screen solid hidden"></section>
+
+<div id="fx"></div>
+<div id="modal" class="hidden"><div id="modal-card"></div></div>
+
+<script src="game.js"></script>
+</body>
+</html>

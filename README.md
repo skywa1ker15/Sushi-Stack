@@ -1,0 +1,63 @@
+# Sushi Stack
+
+A 3D tower-stacking game for Android. Sushi slides across the screen; tap to drop it and build the tallest tower you can.
+
+- 30 levels across 5 worlds on a progression map, plus an Endless mode
+- 14 procedurally modelled 3D sushi rolls (10 unlocked by progress, 4 bought with coins)
+- Perfect-drop combos, lucky golden pieces, life regeneration, 3-star ratings
+- Coins, daily gift streak, paid continue, roll shop
+- Synthesised music and sound effects, particles, screen shake, haptics
+- Fully offline: no ads, no accounts, no network permission, no data collection
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `web/` | The game (three.js, plain JS/CSS). Entry: `web/src/main.js` |
+| `android/` | Android wrapper: a full-screen WebView serving the bundled game from APK assets |
+| `tools/build.mjs` | Bundles `web/` into `android/app/src/main/assets/www` |
+| `tools/test.mjs` | End-to-end test in headless Chromium; also captures store screenshots and icons |
+| `store/` | Play Store listing text, icon, feature graphic, screenshots, last test report |
+
+## Build
+
+Requires Node 22+, JDK 17+, and the Android SDK (platform 36, build-tools 36) with `ANDROID_HOME` set or `android/local.properties` pointing at it.
+
+```bash
+npm install
+```
+
+```bash
+npm run apk
+```
+
+Outputs: `android/app/build/outputs/apk/release/app-release.apk` and `android/app/build/outputs/bundle/release/app-release.aab`.
+
+### Signing
+
+Release signing reads `keystore.properties` in the repo root (git-ignored):
+
+```
+storeFile=keystore/sushi-stack-upload.jks
+storePassword=...
+keyAlias=upload
+keyPassword=...
+```
+
+Without that file the release build is produced unsigned. Keep the keystore and its password backed up: every update must be signed with the same upload key.
+
+## Test
+
+```bash
+npm run build
+```
+
+```bash
+npm test
+```
+
+Needs Playwright with Chromium available on the machine. `ICONS_ONLY=1 npm test` regenerates only the launcher icons and feature graphic.
+
+## Releasing an update
+
+Bump `versionCode` and `versionName` in `android/app/build.gradle` (and `VERSION` in `web/src/main.js`), rebuild, and upload the new `.aab` to Play Console.

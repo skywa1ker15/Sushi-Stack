@@ -1,0 +1,25 @@
+{
+  "name": "sushi-stack",
+  "version": "1.0.0",
+  "description": "Sushi Stack - a 3D sushi tower stacking game for Android",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/test.mjs",
+    "apk": "npm run build && cd android && ./gradlew assembleRelease bundleRelease"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skywa1ker15/Sushi-Stack.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/skywa1ker15/Sushi-Stack/issues"
+  },
+  "homepage": "https://github.com/skywa1ker15/Sushi-Stack#readme",
+  "devDependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  },
+  "private": true
+}

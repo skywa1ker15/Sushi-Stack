@@ -1,0 +1,38 @@
+PASS  boots to home with idle 3D tower
+PASS  renders a thumbnail for all 14 rolls
+PASS  endless is locked for a new player
+PASS  back on home is not consumed (app exits)
+PASS  map shows 30 levels, 29 locked
+PASS  level 1 starts with tutorial hint
+PASS  level 1 pool is the two starter rolls
+PASS  real tap drops and lands the piece; hint hides
+PASS  perfect drops build a combo
+PASS  off-centre drop holds but breaks the combo
+PASS  a miss costs a life, not a piece
+PASS  back pauses the game
+PASS  resume continues
+PASS  level target reached triggers win
+PASS  win saves 2 stars (one life lost), unlocks level 2, pays coins
+PASS  win screen announces the new roll
+PASS  level 2 flawless run earns 3 stars
+PASS  level 3 flawless run earns 3 stars
+PASS  level 3 unlocks Tuna Nigiri and Endless mode
+PASS  three misses end the run
+PASS  lose screen offers a paid continue
+PASS  continue costs 30 coins and restores 2 lives
+PASS  continue is offered only once per run
+PASS  map marks 3 levels done and level 4 current
+PASS  endless unlocked on home
+PASS  endless stacks without a target
+PASS  endless records best height
+PASS  daily gift pays day-1 reward and starts a streak
+PASS  daily gift cannot be claimed twice
+PASS  settings toggle persists
+PASS  shop: 14 cards, buying Unagi spends 150 coins
+PASS  back from collection returns home
+PASS  progress survives a restart
+PASS  screenshot run: level 9 cleared with 3 stars
+PASS  hero render produced
+PASS  no console errors, page errors or failed requests
+
+36/36 checks passed
