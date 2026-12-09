@@ -1,126 +1,79 @@
-// Procedural 3D sushi models. Every piece is a Group whose origin sits at its bottom centre.
+// Procedural kawaii clay-style sushi. Every piece is a Group whose origin sits at its bottom centre
+// and whose face looks towards +Z (the camera).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-function seeded(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+export const PAL = {
+  rice: '#fff5e6', nori: '#3b3a36', salmon: '#f9a162', tuna: '#f0607a', tamago: '#f8d454', ebi: '#f9a79a',
+  unagi: '#a5623a', avocado: '#b9d36a', cucumber: '#9ad27a', roe: '#f4703d', uni: '#f5b24a', crab: '#f58a7a',
+  ink: '#4a332b', cream: '#fff5e6', blush: '#ff9db0', gold: '#ffd257',
+};
+
+const clayMats = {};
+export function clay(color, extra) {
+  const key = color + (extra ? JSON.stringify(extra) : '');
+  return clayMats[key] || (clayMats[key] = new THREE.MeshStandardMaterial({ color, roughness: 0.88, ...extra }));
 }
 
-function canvasTex(size, draw) {
+function texture(draw) {
   const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  draw(g, size, seeded(size * 31 + draw.length * 7 + 11));
+  c.width = c.height = 256;
+  draw(c.getContext('2d'), 256);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
   return t;
 }
 
-function dots(g, s, rnd, n, colors, rMin, rMax) {
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = colors[(rnd() * colors.length) | 0];
-    g.beginPath();
-    g.ellipse(rnd() * s, rnd() * s, rMin + rnd() * (rMax - rMin), (rMin + rnd() * (rMax - rMin)) * 0.6, rnd() * Math.PI, 0, Math.PI * 2);
-    g.fill();
-  }
+// Soft diagonal stripes, like the marbling on a slice of salmon.
+function stripeTex(base, line, { width = 12, gap = 44, angle = 0.5 } = {}) {
+  return texture((g, s) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, s, s);
+    g.translate(s / 2, s / 2);
+    g.rotate(angle);
+    g.strokeStyle = line;
+    g.lineWidth = width;
+    g.lineCap = 'round';
+    for (let x = -s; x <= s; x += gap) { g.beginPath(); g.moveTo(x, -s); g.lineTo(x, s); g.stroke(); }
+  });
 }
 
-function drawRice(g, s, rnd) {
-  g.fillStyle = '#f6f1e6';
-  g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 520; i++) {
-    const x = rnd() * s, y = rnd() * s, a = rnd() * Math.PI;
-    g.save();
-    g.translate(x, y);
-    g.rotate(a);
-    g.fillStyle = 'rgba(176,160,132,0.35)';
-    g.beginPath(); g.ellipse(1, 1.5, 7, 3.4, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = rnd() > 0.5 ? '#ffffff' : '#fbf8f1';
-    g.beginPath(); g.ellipse(0, 0, 7, 3.4, 0, 0, Math.PI * 2); g.fill();
-    g.restore();
-  }
+function dotTex(base, colors, n, r) {
+  return texture((g, s) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, s, s);
+    let a = 7;
+    const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = colors[i % colors.length];
+      g.beginPath();
+      g.arc(rnd() * s, rnd() * s, r * (0.7 + rnd() * 0.6), 0, Math.PI * 2);
+      g.fill();
+    }
+  });
 }
 
-function stripes(g, s, base, line, width, gap, angle) {
-  g.fillStyle = base;
-  g.fillRect(0, 0, s, s);
-  g.save();
-  g.translate(s / 2, s / 2);
-  g.rotate(angle);
-  g.strokeStyle = line;
-  g.lineWidth = width;
-  for (let x = -s; x <= s; x += gap) {
-    g.beginPath(); g.moveTo(x, -s); g.lineTo(x, s); g.stroke();
-  }
-  g.restore();
-}
-
-let M = null; // materials, created lazily (needs a DOM)
+let M = null;
 function mats() {
   if (M) return M;
-  const std = (map, roughness = 0.75, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness, ...extra });
+  const map = (t, extra) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, ...extra });
   M = {
-    rice: std(canvasTex(256, drawRice), 0.9),
-    riceTobiko: std(canvasTex(256, (g, s, r) => { drawRice(g, s, r); dots(g, s, r, 420, ['#ff7a1a', '#ff9a3c', '#ff5e0e'], 2.5, 4); }), 0.8),
-    riceSesame: std(canvasTex(256, (g, s, r) => { drawRice(g, s, r); dots(g, s, r, 150, ['#2a2018', '#e2c58f', '#caa76a'], 2.5, 4.5); }), 0.9),
-    nori: std(canvasTex(256, (g, s, r) => {
-      g.fillStyle = '#15231b'; g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 260; i++) {
-        g.strokeStyle = r() > 0.5 ? 'rgba(70,110,82,0.28)' : 'rgba(4,10,7,0.4)';
-        g.lineWidth = 1 + r() * 2;
-        const x = r() * s, y = r() * s;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 50, y + (r() - 0.5) * 16); g.stroke();
-      }
-    }), 0.6),
-    salmon: std(canvasTex(256, (g, s) => stripes(g, s, '#ff8442', 'rgba(255,232,214,0.9)', 7, 34, 0.5)), 0.45),
-    tuna: std(canvasTex(256, (g, s) => stripes(g, s, '#c9243a', 'rgba(255,140,150,0.4)', 4, 30, 0.45)), 0.4),
-    ebi: std(canvasTex(256, (g, s) => stripes(g, s, '#fff0e6', '#ff8660', 16, 40, 0)), 0.5),
-    tamago: std(canvasTex(256, (g, s) => stripes(g, s, '#ffd447', 'rgba(232,170,30,0.55)', 4, 26, Math.PI / 2)), 0.7),
-    unagi: std(canvasTex(256, (g, s, r) => {
-      stripes(g, s, '#7c3a12', 'rgba(40,14,2,0.5)', 5, 26, 0.2);
-      dots(g, s, r, 70, ['#f3e2b8', '#fff4d6'], 3, 5);
-    }), 0.25),
-    avocado: std(canvasTex(256, (g, s) => stripes(g, s, '#bcdc6c', '#86b93a', 9, 30, 0)), 0.6),
-    rainbow: std(canvasTex(256, (g, s) => {
-      const cols = ['#c9243a', '#ff8442', '#fff2e2', '#9fcf50', '#ff8442', '#c9243a', '#fff2e2', '#9fcf50'];
+    salmon: map(stripeTex(PAL.salmon, '#fdd0ab')),
+    tuna: map(stripeTex(PAL.tuna, '#f88fa0', { width: 7, gap: 52 })),
+    ebi: map(stripeTex('#fde3da', PAL.ebi, { width: 22, gap: 50, angle: 0 })),
+    tamago: map(stripeTex(PAL.tamago, '#f2bf3c', { width: 5, gap: 60, angle: Math.PI / 2 })),
+    unagi: map(stripeTex(PAL.unagi, '#7c4526', { width: 9, gap: 46, angle: 0.25 }), { roughness: 0.45 }),
+    avocado: map(stripeTex(PAL.avocado, '#93b84a', { width: 10, gap: 40, angle: 0 })),
+    rainbow: map(texture((g, s) => {
+      const cols = [PAL.tuna, PAL.salmon, '#fff0df', PAL.avocado, PAL.salmon, PAL.tuna, '#fff0df', PAL.avocado];
       cols.forEach((c, i) => { g.fillStyle = c; g.fillRect((i * s) / 8, 0, s / 8 + 1, s); });
-      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3;
-      for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo((i * s) / 8, 0); g.lineTo((i * s) / 8, s); g.stroke(); }
-    }), 0.4),
-    wood: std(canvasTex(256, (g, s, r) => {
-      g.fillStyle = '#dca76c'; g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 70; i++) {
-        g.strokeStyle = `rgba(150,96,48,${0.12 + r() * 0.2})`;
-        g.lineWidth = 1 + r() * 3;
-        const y = r() * s;
-        g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(s * 0.3, y + r() * 10 - 5, s * 0.6, y + r() * 10 - 5, s, y + r() * 6 - 3); g.stroke();
-      }
-    }), 0.65),
-    table: new THREE.MeshStandardMaterial({ color: '#4c3024', roughness: 0.8 }),
-    roe: new THREE.MeshStandardMaterial({ color: '#ff6a14', roughness: 0.15, emissive: '#b33400', emissiveIntensity: 0.35 }),
-    uni: new THREE.MeshStandardMaterial({ color: '#f0a92e', roughness: 0.5 }),
-    gold: new THREE.MeshStandardMaterial({ color: '#ffd04a', roughness: 0.28, metalness: 0.35, emissive: '#a86e00', emissiveIntensity: 0.45 }),
-    goldCore: new THREE.MeshStandardMaterial({ color: '#fff6c4', roughness: 0.3, emissive: '#ffcf40', emissiveIntensity: 0.5 }),
-    tail: new THREE.MeshStandardMaterial({ color: '#ff5a36', roughness: 0.5 }),
-    dark: new THREE.MeshStandardMaterial({ color: '#2a1a12', roughness: 0.5 }),
-    soy: new THREE.MeshStandardMaterial({ color: '#1c0d07', roughness: 0.1 }),
-    dish: new THREE.MeshStandardMaterial({ color: '#f4f0ea', roughness: 0.3 }),
-    wasabi: new THREE.MeshStandardMaterial({ color: '#8fc24a', roughness: 0.9 }),
-    ginger: new THREE.MeshStandardMaterial({ color: '#ffb3c0', roughness: 0.6 }),
+    })),
+    tobiko: map(dotTex(PAL.rice, ['#f98a3c', '#fbb04e'], 260, 5)),
+    sesame: map(dotTex(PAL.rice, ['#57443a', '#e8c88f'], 110, 5)),
+    roe: clay(PAL.roe, { roughness: 0.25, emissive: '#c23a10', emissiveIntensity: 0.25 }),
+    gold: clay(PAL.gold, { roughness: 0.35, metalness: 0.25, emissive: '#b9820a', emissiveIntensity: 0.4 }),
   };
   return M;
-}
-
-const colorMats = {};
-function colorMat(c) {
-  return colorMats[c] || (colorMats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.55 }));
 }
 
 function mesh(geo, mat, x = 0, y = 0, z = 0) {
@@ -131,122 +84,177 @@ function mesh(geo, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 
-function maki({ r, h = 0.6, wrap, inner, innerR = 0.9, fill, fillMat }) {
-  const m = mats();
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(r, r, h - 0.06, 40), wrap || m.nori, 0, h / 2, 0));
-  g.add(mesh(new THREE.CylinderGeometry(r * innerR, r * innerR, h, 40), inner || m.rice, 0, h / 2, 0));
-  const n = fill.length;
-  fill.forEach((c, i) => {
-    const fr = n === 1 ? r * 0.36 : r * (n > 3 ? 0.2 : 0.24);
-    const a = (i / n) * Math.PI * 2 + 0.4;
-    const d = n === 1 ? 0 : r * (n > 3 ? 0.34 : 0.28);
-    g.add(mesh(new THREE.CylinderGeometry(fr, fr, h + 0.03, 20), fillMat || colorMat(c), Math.cos(a) * d, h / 2, Math.sin(a) * d));
-  });
-  return g;
+// Cylinder with soft rounded rims, origin at the bottom.
+const cylCache = {};
+export function roundCyl(r, h, b = 0.08) {
+  const key = `${r}|${h}|${b}`;
+  if (cylCache[key]) return cylCache[key];
+  const pts = [new THREE.Vector2(0, 0), new THREE.Vector2(r - b, 0)];
+  for (let i = 1; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(r - b + Math.sin(a) * b, b - Math.cos(a) * b)); }
+  for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(r - b + Math.cos(a) * b, h - b + Math.sin(a) * b)); }
+  pts.push(new THREE.Vector2(0, h));
+  return (cylCache[key] = new THREE.LatheGeometry(pts, 40));
 }
 
-function nigiri({ top, band, tail }) {
-  const m = mats();
+// Rounded slab whose ends droop, like fish draped over rice.
+let drapeGeo = null;
+function drape() {
+  if (drapeGeo) return drapeGeo;
+  drapeGeo = new RoundedBoxGeometry(1.78, 0.26, 0.96, 6, 0.13);
+  const p = drapeGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const over = Math.max(0, Math.abs(p.getX(i)) - 0.45);
+    p.setY(i, p.getY(i) - over * over * 0.42);
+  }
+  drapeGeo.computeVertexNormals();
+  return drapeGeo;
+}
+
+const G = {};
+function geos() {
+  if (G.eye) return G;
+  G.eye = new THREE.SphereGeometry(0.07, 14, 10);
+  G.shine = new THREE.SphereGeometry(0.024, 8, 6);
+  G.blush = new THREE.SphereGeometry(0.085, 12, 8);
+  G.smile = new THREE.TorusGeometry(0.055, 0.017, 8, 14, Math.PI);
+  G.rice = new RoundedBoxGeometry(1.5, 0.52, 0.86, 6, 0.25);
+  G.slab = new RoundedBoxGeometry(1.7, 0.26, 0.94, 6, 0.12);
+  G.band = new RoundedBoxGeometry(0.34, 0.74, 1.0, 3, 0.06);
+  G.pearl = new THREE.SphereGeometry(0.115, 14, 10);
+  G.chunk = new THREE.SphereGeometry(0.2, 14, 10);
+  return G;
+}
+
+// Kawaii face on the +Z side. `depth(x)` gives the surface z at a horizontal offset.
+function face(g, { y, depth, dark = true, spread = 0.2, smile = true, smileZ }) {
+  const q = geos();
+  const feat = clay(dark ? PAL.ink : PAL.cream);
+  for (const sx of [-1, 1]) {
+    const ex = sx * spread;
+    const eye = mesh(q.eye, feat, ex, y, depth(ex) - 0.012);
+    eye.scale.z = 0.45;
+    eye.name = 'eye';
+    eye.castShadow = false;
+    g.add(eye);
+    const sh = mesh(q.shine, clay(dark ? '#ffffff' : PAL.ink), ex + 0.022, y + 0.026, depth(ex) + 0.018);
+    sh.castShadow = false;
+    sh.name = 'shine';
+    g.add(sh);
+    const bx = sx * (spread + 0.17);
+    const bl = mesh(q.blush, clay(PAL.blush), bx, y - 0.085, depth(bx) - 0.02);
+    bl.scale.set(1.15, 0.7, 0.3);
+    bl.castShadow = false;
+    g.add(bl);
+  }
+  if (smile) {
+    const s = mesh(q.smile, feat, 0, y - 0.035, (smileZ ?? depth(0)) + 0.004);
+    s.rotation.z = Math.PI;
+    s.castShadow = false;
+    g.add(s);
+  }
+}
+
+const flat = (z) => () => z;
+const round = (rx, rz) => (x) => rz * Math.sqrt(Math.max(0, 1 - (x / rx) * (x / rx)));
+
+function nigiri({ top, band, tail, flatTop }) {
+  const q = geos();
   const g = new THREE.Group();
-  g.add(mesh(new RoundedBoxGeometry(1.5, 0.44, 0.82, 4, 0.2), m.rice, 0, 0.22, 0));
-  g.add(mesh(new RoundedBoxGeometry(1.72, 0.2, 0.9, 4, 0.09), top, 0, 0.51, 0));
-  if (band) g.add(mesh(new RoundedBoxGeometry(0.34, 0.63, 0.96, 2, 0.05), m.nori, 0, 0.315, 0));
+  g.add(mesh(q.rice, clay(PAL.rice), 0, 0.26, 0));
+  g.add(mesh(flatTop ? q.slab : drape(), top, 0, 0.56, 0));
+  if (band) g.add(mesh(q.band, clay(PAL.nori), 0, 0.37, 0));
   if (tail) {
-    for (const z of [-0.14, 0.14]) {
-      const t = mesh(new THREE.ConeGeometry(0.24, 0.5, 12), m.tail, 1.02, 0.5, z);
-      t.rotation.z = Math.PI / 2;
-      t.rotation.y = z > 0 ? -0.35 : 0.35;
-      t.scale.set(0.3, 1, 1);
+    for (const z of [-0.16, 0.16]) {
+      const t = mesh(q.chunk, clay('#f47a68'), 1.0, 0.5, z);
+      t.scale.set(1.5, 0.35, 0.8);
+      t.rotation.y = z > 0 ? -0.5 : 0.5;
       g.add(t);
     }
   }
+  face(g, { y: 0.25, depth: flat(0.43), spread: band ? 0.36 : 0.2, smileZ: band ? 0.5 : undefined, dark: true });
+  if (band) g.children[g.children.length - 1].material = clay(PAL.cream);
+  return g;
+}
+
+function fillings(g, r, y, colors) {
+  const n = colors.length;
+  colors.forEach((c, i) => {
+    const a = (i / n) * Math.PI * 2 + 0.5;
+    const d = n === 1 ? 0 : r * (n > 3 ? 0.36 : 0.3);
+    const fr = n === 1 ? r * 0.4 : r * (n > 3 ? 0.24 : 0.3);
+    g.add(mesh(roundCyl(+fr.toFixed(3), 0.07, 0.03), clay(c), Math.cos(a) * d, y, Math.sin(a) * d));
+  });
+}
+
+function maki({ r, fill, wrap, dark = false }) {
+  const g = new THREE.Group();
+  g.add(mesh(roundCyl(r, 0.62, 0.09), wrap || clay(PAL.nori)));
+  g.add(mesh(roundCyl(+(r * 0.84).toFixed(3), 0.06, 0.03), clay(PAL.rice), 0, 0.59, 0));
+  fillings(g, r, 0.6, fill);
+  face(g, { y: 0.3, depth: round(r, r), dark });
+  return g;
+}
+
+function insideOut({ r, wrap, fill, top }) {
+  const g = new THREE.Group();
+  g.add(mesh(roundCyl(r, 0.62, 0.1), wrap));
+  if (top) {
+    g.add(mesh(roundCyl(r, 0.14, 0.07), top, 0, 0.57, 0));
+    for (let i = -1; i <= 1; i++) { const p = mesh(geos().pearl, mats().roe, i * 0.2, 0.74, 0.02 * i); p.scale.setScalar(0.75); g.add(p); }
+  } else {
+    g.add(mesh(roundCyl(+(r * 0.6).toFixed(3), 0.05, 0.02), clay(PAL.nori), 0, 0.59, 0));
+    fillings(g, r * 0.62, 0.6, fill);
+  }
+  face(g, { y: 0.29, depth: round(r, r), dark: true });
   return g;
 }
 
 function gunkan(kind) {
-  const m = mats();
+  const q = geos();
   const g = new THREE.Group();
-  const body = mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.56, 40), m.nori, 0, 0.28, 0);
+  const body = mesh(roundCyl(0.6, 0.52, 0.09), clay(PAL.nori));
   body.scale.set(1.2, 1, 0.85);
   g.add(body);
-  const rice = mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.04, 40), m.rice, 0, 0.55, 0);
-  rice.scale.set(1.2, 1, 0.85);
-  g.add(rice);
-  const rnd = seeded(kind === 'uni' ? 5 : 9);
   if (kind === 'uni') {
     for (let i = 0; i < 4; i++) {
-      const l = mesh(new THREE.SphereGeometry(0.2, 16, 12), m.uni, -0.36 + i * 0.24, 0.59, (rnd() - 0.5) * 0.12);
-      l.scale.set(0.75, 0.5, 1.9);
-      l.rotation.y = (rnd() - 0.5) * 0.5;
+      const l = mesh(q.chunk, clay(PAL.uni), -0.39 + i * 0.26, 0.56, i % 2 ? 0.04 : -0.04);
+      l.scale.set(0.7, 0.55, 1.9);
       g.add(l);
     }
   } else {
-    const geo = new THREE.SphereGeometry(0.09, 12, 10);
-    for (let i = 0; i < 34; i++) {
-      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.5;
-      g.add(mesh(geo, m.roe, Math.cos(a) * d * 1.2, 0.56 + rnd() * 0.04, Math.sin(a) * d * 0.85));
+    let a = 3;
+    const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+    for (let i = 0; i < 20; i++) {
+      const ang = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.46;
+      g.add(mesh(q.pearl, mats().roe, Math.cos(ang) * d * 1.2, 0.53 + rnd() * 0.05, Math.sin(ang) * d * 0.85));
     }
   }
-  return g;
-}
-
-function toppedRoll({ r, wrap, fill, top }) {
-  const m = mats();
-  const g = maki({ r, h: 0.6, wrap, inner: m.nori, innerR: 0.62, fill });
-  g.add(mesh(new THREE.CylinderGeometry(r * 0.98, r * 0.98, 0.08, 40), top, 0, 0.64, 0));
-  const geo = new THREE.SphereGeometry(0.075, 12, 10);
-  for (let i = 0; i < 5; i++) g.add(mesh(geo, m.roe, (i - 2) * 0.08, 0.7, (i % 2 ? 0.05 : -0.05)));
+  face(g, { y: 0.25, depth: round(0.72, 0.51), dark: false });
   return g;
 }
 
 export const PIECES = [
-  { id: 'tekka', name: 'Tekka Maki', desc: 'Classic tuna roll', hw: 0.62, h: 0.6, unlock: 1, build: () => maki({ r: 0.62, fill: ['#d4233b'] }) },
-  { id: 'sake', name: 'Salmon Nigiri', desc: 'Buttery salmon on rice', hw: 0.78, h: 0.61, unlock: 1, build: () => nigiri({ top: mats().salmon }) },
-  { id: 'kappa', name: 'Kappa Maki', desc: 'Crunchy cucumber roll', hw: 0.54, h: 0.6, unlock: 2, build: () => maki({ r: 0.54, fill: ['#7cc242'] }) },
-  { id: 'maguro', name: 'Tuna Nigiri', desc: 'Deep red maguro', hw: 0.78, h: 0.61, unlock: 4, build: () => nigiri({ top: mats().tuna }) },
-  { id: 'tamago', name: 'Tamago Nigiri', desc: 'Sweet omelette with nori', hw: 0.78, h: 0.63, unlock: 7, build: () => nigiri({ top: mats().tamago, band: true }) },
-  { id: 'ebi', name: 'Ebi Nigiri', desc: 'Shrimp with a tail', hw: 0.78, h: 0.61, unlock: 10, build: () => nigiri({ top: mats().ebi, tail: true }) },
-  { id: 'california', name: 'California Roll', desc: 'Inside-out with tobiko', hw: 0.7, h: 0.6, unlock: 13, build: () => maki({ r: 0.7, wrap: mats().riceTobiko, inner: mats().nori, innerR: 0.62, fill: ['#ff7a59', '#9fcf50', '#fff2e2'] }) },
-  { id: 'ikura', name: 'Ikura Gunkan', desc: 'Battleship of salmon roe', hw: 0.72, h: 0.64, unlock: 16, build: () => gunkan('ikura') },
-  { id: 'dragon', name: 'Dragon Roll', desc: 'Avocado scales on top', hw: 0.72, h: 0.68, unlock: 20, build: () => toppedRoll({ r: 0.72, wrap: mats().riceSesame, fill: ['#ff7a59', '#7cc242'], top: mats().avocado }) },
-  { id: 'futo', name: 'Futomaki', desc: 'The big festival roll', hw: 0.86, h: 0.6, unlock: 25, build: () => maki({ r: 0.86, fill: ['#ffd447', '#7cc242', '#ff9ab0', '#ff8442', '#8a5a36'] }) },
-  { id: 'unagi', name: 'Unagi Nigiri', desc: 'Glazed eel · +1 coin each', hw: 0.78, h: 0.63, price: 150, bonus: 1, build: () => nigiri({ top: mats().unagi, band: true }) },
-  { id: 'uni', name: 'Uni Gunkan', desc: 'Sea urchin · +1 coin each', hw: 0.72, h: 0.64, price: 300, bonus: 1, build: () => gunkan('uni') },
-  { id: 'rainbow', name: 'Rainbow Roll', desc: 'Every fish at once · +2 coins', hw: 0.72, h: 0.68, price: 500, bonus: 2, build: () => toppedRoll({ r: 0.72, wrap: mats().riceSesame, fill: ['#ff7a59', '#7cc242'], top: mats().rainbow }) },
-  { id: 'gold', name: 'Golden Maki', desc: 'Pure luxury · +3 coins', hw: 0.62, h: 0.6, price: 800, bonus: 3, build: () => maki({ r: 0.62, wrap: mats().gold, fill: ['#fff6c4'], fillMat: mats().goldCore }) },
+  { id: 'tekka', name: 'Tekka Maki', desc: 'Classic tuna roll', hw: 0.62, h: 0.66, unlock: 1, build: () => maki({ r: 0.62, fill: [PAL.tuna] }) },
+  { id: 'sake', name: 'Salmon Nigiri', desc: 'Buttery salmon on rice', hw: 0.78, h: 0.67, unlock: 1, build: () => nigiri({ top: mats().salmon }) },
+  { id: 'kappa', name: 'Kappa Maki', desc: 'Crunchy cucumber roll', hw: 0.54, h: 0.66, unlock: 2, build: () => maki({ r: 0.54, fill: [PAL.cucumber] }) },
+  { id: 'maguro', name: 'Tuna Nigiri', desc: 'Deep red maguro', hw: 0.78, h: 0.67, unlock: 4, build: () => nigiri({ top: mats().tuna }) },
+  { id: 'tamago', name: 'Tamago Nigiri', desc: 'Sweet omelette with nori', hw: 0.78, h: 0.7, unlock: 7, build: () => nigiri({ top: mats().tamago, band: true, flatTop: true }) },
+  { id: 'ebi', name: 'Ebi Nigiri', desc: 'Shrimp with a tail', hw: 0.78, h: 0.67, unlock: 10, build: () => nigiri({ top: mats().ebi, tail: true }) },
+  { id: 'california', name: 'California Roll', desc: 'Inside-out with tobiko', hw: 0.7, h: 0.66, unlock: 13, build: () => insideOut({ r: 0.7, wrap: mats().tobiko, fill: [PAL.crab, PAL.avocado, PAL.tamago] }) },
+  { id: 'ikura', name: 'Ikura Gunkan', desc: 'Battleship of salmon roe', hw: 0.72, h: 0.66, unlock: 16, build: () => gunkan('ikura') },
+  { id: 'dragon', name: 'Dragon Roll', desc: 'Avocado scales on top', hw: 0.72, h: 0.72, unlock: 20, build: () => insideOut({ r: 0.72, wrap: mats().sesame, top: mats().avocado }) },
+  { id: 'futo', name: 'Futomaki', desc: 'The big festival roll', hw: 0.86, h: 0.66, unlock: 25, build: () => maki({ r: 0.86, fill: [PAL.tamago, PAL.cucumber, '#ffa9bd', PAL.salmon, '#b98a62'] }) },
+  { id: 'unagi', name: 'Unagi Nigiri', desc: 'Glazed eel · +1 coin each', hw: 0.78, h: 0.7, price: 150, bonus: 1, build: () => nigiri({ top: mats().unagi, band: true, flatTop: true }) },
+  { id: 'uni', name: 'Uni Gunkan', desc: 'Sea urchin · +1 coin each', hw: 0.72, h: 0.66, price: 300, bonus: 1, build: () => gunkan('uni') },
+  { id: 'rainbow', name: 'Rainbow Roll', desc: 'Every fish at once · +2 coins', hw: 0.72, h: 0.72, price: 500, bonus: 2, build: () => insideOut({ r: 0.72, wrap: mats().sesame, top: mats().rainbow }) },
+  { id: 'gold', name: 'Golden Maki', desc: 'Pure luxury · +3 coins', hw: 0.62, h: 0.66, price: 800, bonus: 3, build: () => maki({ r: 0.62, wrap: mats().gold, fill: ['#fff3bf'], dark: true }) },
 ];
-
-export const PIECE_BY_ID = Object.fromEntries(PIECES.map((p) => [p.id, p]));
 
 const protos = {};
 export function buildPiece(def) {
   if (!protos[def.id]) protos[def.id] = def.build();
-  return protos[def.id].clone();
-}
-
-// Serving board the tower is built on, plus a little table dressing.
-export function buildBoard() {
-  const m = mats();
-  const g = new THREE.Group();
-  g.add(mesh(new RoundedBoxGeometry(4.4, 0.28, 2.6, 3, 0.08), m.wood, 0, -0.14, 0));
-  for (const x of [-1.5, 1.5]) g.add(mesh(new THREE.BoxGeometry(0.34, 0.3, 2.4), m.wood, x, -0.43, 0));
-  const table = mesh(new THREE.CylinderGeometry(13, 13, 0.4, 64), m.table, 0, -0.78, 0);
-  table.castShadow = false;
-  g.add(table);
-  g.add(mesh(new THREE.CylinderGeometry(0.62, 0.45, 0.16, 32), m.dish, -3.2, -0.5, 1.5));
-  g.add(mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.02, 32), m.soy, -3.2, -0.42, 1.5));
-  const w = mesh(new THREE.SphereGeometry(0.3, 16, 12), m.wasabi, 3.0, -0.5, 1.4);
-  w.scale.set(1, 0.7, 1);
-  g.add(w);
-  const gi = mesh(new THREE.SphereGeometry(0.34, 16, 12), m.ginger, 3.5, -0.52, 0.8);
-  gi.scale.set(1.1, 0.45, 0.9);
-  g.add(gi);
-  for (const dz of [0, 0.16]) {
-    const c = mesh(new THREE.CylinderGeometry(0.035, 0.05, 4.6, 8), m.dark, 0.2, -0.54, 2.2 + dz);
-    c.rotation.z = Math.PI / 2;
-    c.rotation.y = 0.05;
-    g.add(c);
-  }
-  return g;
+  const m = protos[def.id].clone();
+  m.userData.eyes = m.children.filter((c) => c.name === 'eye');
+  m.userData.shines = m.children.filter((c) => c.name === 'shine');
+  return m;
 }

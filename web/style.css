@@ -5,8 +5,8 @@
 :root {
   --sat: 0px; --sab: 0px;
   --sky: linear-gradient(to top, #ffd9a8, #ffb37e, #ff8e72, #7a4a8c);
-  --ink: #3b2418; --cream: #fff8ec; --red: #e8553d; --red-d: #b53a26; --gold: #ffc93c; --gold-d: #d6981a;
-  --green: #4fbf7a; --green-d: #2f9257;
+  --ink: #5a3d30; --cream: #fffaf0; --red: #ff8a7a; --red-d: #e0685a; --gold: #ffd257; --gold-d: #e8b030;
+  --green: #8ed6a0; --green-d: #62b87c;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
@@ -24,7 +24,7 @@ svg { fill: currentColor; }
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
   padding: calc(var(--sat) + 14px) 16px calc(var(--sab) + 18px);
 }
-.screen.solid { background: linear-gradient(#fff3dc, #ffe2bd); }
+.screen.solid { background: linear-gradient(#fff1e0, #ffdcc4); }
 
 /* ---- shared widgets ---- */
 .topbar { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -45,7 +45,7 @@ svg { fill: currentColor; }
 .icon-btn:active, .btn:active { transform: translateY(3px); box-shadow: none; }
 .btn {
   display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 54px; padding: 8px 18px;
-  border-radius: 18px; background: var(--cream); box-shadow: 0 5px 0 #d9c3a3; font-size: 20px; font-weight: 700; letter-spacing: 0.5px;
+  border-radius: 24px; background: var(--cream); box-shadow: 0 5px 0 #ecd2b8; font-size: 20px; font-weight: 700; letter-spacing: 0.5px;
   flex: 1; position: relative;
 }
 .btn small { font-size: 13px; font-weight: 600; opacity: 0.8; letter-spacing: 0; }
@@ -82,6 +82,13 @@ svg { fill: currentColor; }
 #hud-score.bump { animation: bump 0.25s; }
 #tap-hint { position: absolute; left: 0; right: 0; bottom: 16vh; text-align: center; font-size: 30px; font-weight: 700; color: #fff; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; animation: pulse 0.9s infinite; }
 
+#hud-combo { width: max-content; margin: 2px auto 0; padding: 3px 14px; border-radius: 99px; background: var(--gold); color: var(--ink); font-size: 16px; font-weight: 700; box-shadow: 0 3px 0 var(--gold-d); animation: pulse 0.6s infinite; }
+#hud-combo.fever { background: linear-gradient(90deg, #ff9ac0, #ffd257); box-shadow: 0 3px 0 #e0709a; color: #fff; text-shadow: 0 1px 0 rgba(90, 61, 48, 0.6); }
+#flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+#flash.perfect { background: radial-gradient(circle, rgba(255, 255, 255, 0.5), rgba(255, 240, 180, 0) 65%); animation: flash 0.35s ease-out; }
+#flash.fever { background: linear-gradient(rgba(255, 154, 192, 0.5), rgba(255, 226, 122, 0.4)); animation: flash 0.8s ease-out; }
+#flash.miss { box-shadow: inset 0 0 90px 30px rgba(255, 90, 120, 0.6); animation: flash 0.5s ease-out; }
+
 /* ---- floating text ---- */
 #fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .float { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 700; font-size: 22px; color: #fff; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; animation: floatUp 0.9s ease-out forwards; }
@@ -91,6 +98,7 @@ svg { fill: currentColor; }
 .float.life { color: #ff8aa0; }
 .float.coin { color: #ffe27a; }
 .float.big { font-size: 34px; animation-duration: 1.8s; }
+.float.fever { font-size: 40px; color: #ff9ac0; animation-duration: 1.3s; }
 
 /* ---- map ---- */
 #map-scroll { flex: 1; width: calc(100% + 32px); overflow-y: auto; margin-top: 10px; -webkit-overflow-scrolling: touch; }
@@ -156,6 +164,7 @@ svg { fill: currentColor; }
 @keyframes pulse { 50% { transform: scale(1.08); } }
 @keyframes bump { 50% { transform: scale(1.18); } }
 @keyframes fade { from { opacity: 0; } }
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
 @keyframes popIn { from { transform: scale(0.7); opacity: 0; } }
 @keyframes starPop { from { transform: scale(0) rotate(-40deg); opacity: 0; } }
 @keyframes floatUp { 0% { opacity: 0; margin-top: 10px; } 15% { opacity: 1; margin-top: 0; } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -60px; } }

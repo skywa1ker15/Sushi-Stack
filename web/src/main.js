@@ -4,13 +4,13 @@ import { PIECES } from './models.js';
 import { save, persist, resetSave } from './save.js';
 import { WORLDS, LEVEL_COUNT, PER_WORLD, levelConfig, endlessConfig } from './levels.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const REVIVE_COST = 30;
 const ENDLESS_AFTER = 3;
 const DAILY = [20, 30, 40, 50, 60, 80, 150];
 
 const $ = (id) => document.getElementById(id);
-const el = { home: $('home'), map: $('map'), collection: $('collection'), hud: $('hud'), modal: $('modal'), card: $('modal-card'), fx: $('fx'), hint: $('tap-hint') };
+const el = { flash: $('flash'), combo: $('hud-combo'), home: $('home'), map: $('map'), collection: $('collection'), hud: $('hud'), modal: $('modal'), card: $('modal-card'), fx: $('fx'), hint: $('tap-hint') };
 
 const ICON = {
   star: '<svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.5 7.1.9-5.2 4.9 1.3 7-6.3-3.4-6.3 3.4 1.3-7L1.8 9.2l7.1-.9z"/></svg>',
@@ -40,7 +40,8 @@ function setWorld(w, progress = 0) {
   const world = WORLDS[w];
   document.documentElement.style.setProperty('--sky', `linear-gradient(to top, ${world.sky.join(', ')})`);
   document.body.style.backgroundPosition = `50% ${100 - progress * 100}%`;
-  game.setPetalColor(world.petal);
+  game.setWorld(w, world.petal);
+  audio.setWorld(w);
 }
 
 function currentWorld() {
@@ -55,6 +56,12 @@ function floatText(text, x, y, cls) {
   d.style.top = `${y}px`;
   el.fx.appendChild(d);
   d.addEventListener('animationend', () => d.remove());
+}
+
+function flash(kind) {
+  el.flash.className = '';
+  void el.flash.offsetWidth;
+  el.flash.className = kind;
 }
 
 function dailyState() {
@@ -189,6 +196,9 @@ function hud(S) {
     void sc.offsetWidth;
     sc.classList.add('bump');
   }
+  el.combo.classList.toggle('hidden', S.combo < 2);
+  el.combo.classList.toggle('fever', S.combo >= 5);
+  el.combo.textContent = S.combo >= 5 ? `FEVER ×${S.combo}` : `COMBO ×${S.combo}`;
   const progress = endless ? Math.min(1, S.placed / 60) : S.placed / cfg.target;
   document.body.style.backgroundPosition = `50% ${100 - progress * 100}%`;
 }
@@ -215,6 +225,7 @@ function begin(cfg, msg) {
   show('game');
   lastScore = -1;
   game.startRun(cfg);
+  audio.sfx('start');
   el.hint.classList.toggle('hidden', save.tutorialDone);
   floatText(msg, window.innerWidth / 2, window.innerHeight * 0.34, 'big');
 }
@@ -288,6 +299,7 @@ function onLose(r) {
 // ---------- modals ----------
 function openModal(kind, html) {
   modalKind = kind;
+  if (kind !== 'win' && kind !== 'lose') audio.sfx('open');
   el.card.innerHTML = html;
   el.modal.classList.remove('hidden');
   el.card.scrollTop = 0;
@@ -394,7 +406,7 @@ const ACTIONS = {
     save.coins -= p.price;
     save.owned.push(p.id);
     persist();
-    audio.sfx('unlock');
+    audio.sfx('buy');
     haptic(40);
     renderCollection();
   },
@@ -434,7 +446,7 @@ window.onAppResume = () => { audio.resume(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.onAppPause(); else window.onAppResume(); });
 
 // ---------- boot ----------
-game.init($('c'), { hud, float: floatText, win: onWin, lose: onLose, haptic });
+game.init($('c'), { hud, float: floatText, flash, win: onWin, lose: onLose, haptic });
 thumbs = game.makeThumbs(200);
 goHome();
 if (save.tutorialDone && !dailyState().claimed) dailyModal();

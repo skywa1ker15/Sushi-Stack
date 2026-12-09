@@ -1,6 +1,7 @@
 // 3D scene + stacking gameplay.
 import * as THREE from 'three';
-import { PIECES, buildPiece, buildBoard } from './models.js';
+import { PIECES, buildPiece } from './models.js';
+import { buildEnv } from './env.js';
 import { patternsFor } from './levels.js';
 import { sfx } from './audio.js';
 
@@ -10,11 +11,13 @@ const HOVER = 1.7;        // how far above the tower the next piece slides
 const PERFECT = 0.11;     // centre tolerance for a perfect drop
 const EDGE = 0.85;        // fraction of the supporting half-width that still holds
 const MAX_LIVES = 3;
+const FEVER = 5;          // perfect streak that triggers fever
 const FOV = 42;
 const TAN = Math.tan((FOV * Math.PI) / 360);
 const BOARD = { x: 0, hw: 1.9 };
+const CONFETTI = ['#ff7a9a', '#ffd257', '#7be0a8', '#7cc4ff', '#c9a0ff', '#ffffff'];
 
-let renderer, scene, camera, sun, canvas, tower, cb = {};
+let renderer, scene, camera, hemi, sun, canvas, tower, env = null, cb = {};
 let W = 1, H = 1, camDist = 17, lastT = 0;
 const cam = { x: 0, y: 1.5, d: 10, yaw: 0, shake: 0 };
 const v3 = new THREE.Vector3();
@@ -24,67 +27,116 @@ const S = {
   mode: 'idle', paused: false, render: true, cfg: null,
   stack: [], cur: null, falling: [], timers: [],
   topY: 0, lives: MAX_LIVES, livesLost: 0, score: 0, combo: 0, bestCombo: 0,
-  perfects: 0, placed: 0, coins: 0, time: 0, revived: false, lastId: null,
+  perfects: 0, placed: 0, coins: 0, time: 0, revived: false, lastId: null, trail: 0,
 };
 
 // ---------- particles ----------
-const PMAX = 420;
-const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 4), pVel = new Float32Array(PMAX * 3);
-const pLife = new Float32Array(PMAX), pSpan = new Float32Array(PMAX), pGrav = new Float32Array(PMAX);
-let pNext = 0, pGeo, rings = [], petals, petalPos, petalMat;
-const PETALS = 46;
-
-function dotTexture() {
+function spriteTexture(draw) {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-  gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(0.6, 'rgba(255,255,255,0.9)');
-  gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#fff';
+  draw(g);
   return new THREE.CanvasTexture(c);
 }
 
-function emit(n, x, y, z, { colors, speed = 4, up = 2, grav = 9, life = 0.7, spread = 0.3 }) {
-  for (let i = 0; i < n; i++) {
-    const k = pNext;
-    pNext = (pNext + 1) % PMAX;
-    const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.6);
-    pPos[k * 3] = x + Math.cos(a) * spread;
-    pPos[k * 3 + 1] = y + Math.random() * 0.1;
-    pPos[k * 3 + 2] = z + Math.sin(a) * spread;
-    pVel[k * 3] = Math.cos(a) * s;
-    pVel[k * 3 + 1] = up * (0.5 + Math.random());
-    pVel[k * 3 + 2] = Math.sin(a) * s * 0.6;
-    col.set(colors[(Math.random() * colors.length) | 0]);
-    pCol[k * 4] = col.r; pCol[k * 4 + 1] = col.g; pCol[k * 4 + 2] = col.b; pCol[k * 4 + 3] = 1;
-    pLife[k] = pSpan[k] = life * (0.6 + Math.random() * 0.6);
-    pGrav[k] = grav;
+const TEX = {
+  dot: () => spriteTexture((g) => {
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.65, 'rgba(255,255,255,0.95)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+  }),
+  star: () => spriteTexture((g) => {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 13 : 29;
+      g.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+    }
+    g.closePath();
+    g.lineJoin = 'round';
+    g.lineWidth = 6;
+    g.strokeStyle = '#fff';
+    g.stroke();
+    g.fill();
+  }),
+  heart: () => spriteTexture((g) => {
+    g.beginPath();
+    g.moveTo(32, 56);
+    g.bezierCurveTo(2, 34, 8, 8, 32, 22);
+    g.bezierCurveTo(56, 8, 62, 34, 32, 56);
+    g.fill();
+  }),
+};
+
+class Particles {
+  constructor(tex, size, max) {
+    this.max = max;
+    this.next = 0;
+    this.pos = new Float32Array(max * 3).fill(-9999);
+    this.col = new Float32Array(max * 4);
+    this.vel = new Float32Array(max * 3);
+    this.life = new Float32Array(max);
+    this.span = new Float32Array(max);
+    this.grav = new Float32Array(max);
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4));
+    this.points = new THREE.Points(this.geo, new THREE.PointsMaterial({ size, map: tex, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.01 }));
+    this.points.frustumCulled = false;
+  }
+
+  emit(n, x, y, z, { colors, speed = 4, up = 2, grav = 9, life = 0.7, spread = 0.3 }) {
+    for (let i = 0; i < n; i++) {
+      const k = this.next;
+      this.next = (this.next + 1) % this.max;
+      const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.6);
+      this.pos[k * 3] = x + Math.cos(a) * spread;
+      this.pos[k * 3 + 1] = y + Math.random() * 0.1;
+      this.pos[k * 3 + 2] = z + Math.sin(a) * spread * 0.5 + 0.6;
+      this.vel[k * 3] = Math.cos(a) * s;
+      this.vel[k * 3 + 1] = up * (0.5 + Math.random());
+      this.vel[k * 3 + 2] = Math.sin(a) * s * 0.4;
+      col.set(colors[(Math.random() * colors.length) | 0]);
+      this.col[k * 4] = col.r; this.col[k * 4 + 1] = col.g; this.col[k * 4 + 2] = col.b; this.col[k * 4 + 3] = 1;
+      this.life[k] = this.span[k] = life * (0.6 + Math.random() * 0.6);
+      this.grav[k] = grav;
+    }
+  }
+
+  update(dt) {
+    const { pos, vel, col: c, life, span, grav } = this;
+    for (let k = 0; k < this.max; k++) {
+      if (life[k] <= 0) continue;
+      life[k] -= dt;
+      if (life[k] <= 0) { c[k * 4 + 3] = 0; pos[k * 3 + 1] = -9999; continue; }
+      vel[k * 3 + 1] -= grav[k] * dt;
+      pos[k * 3] += vel[k * 3] * dt;
+      pos[k * 3 + 1] += vel[k * 3 + 1] * dt;
+      pos[k * 3 + 2] += vel[k * 3 + 2] * dt;
+      c[k * 4 + 3] = Math.min(1, (life[k] / span[k]) * 2);
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.color.needsUpdate = true;
   }
 }
 
-function updateParticles(dt) {
-  for (let k = 0; k < PMAX; k++) {
-    if (pLife[k] <= 0) continue;
-    pLife[k] -= dt;
-    if (pLife[k] <= 0) { pCol[k * 4 + 3] = 0; pPos[k * 3 + 1] = -9999; continue; }
-    pVel[k * 3 + 1] -= pGrav[k] * dt;
-    pPos[k * 3] += pVel[k * 3] * dt;
-    pPos[k * 3 + 1] += pVel[k * 3 + 1] * dt;
-    pPos[k * 3 + 2] += pVel[k * 3 + 2] * dt;
-    pCol[k * 4 + 3] = Math.min(1, (pLife[k] / pSpan[k]) * 2);
-  }
-  pGeo.attributes.position.needsUpdate = true;
-  pGeo.attributes.color.needsUpdate = true;
+let dots, stars, hearts, rings = [], petals, petalPos, petalMat;
+const PETALS = 46;
+
+function updateFx(dt) {
+  dots.update(dt);
+  stars.update(dt);
+  hearts.update(dt);
 
   for (const r of rings) {
     if (r.t < 0) continue;
     r.t += dt;
     const k = r.t / 0.55;
     if (k >= 1) { r.t = -1; r.mesh.visible = false; continue; }
-    r.mesh.scale.setScalar(1 + k * 2.4);
+    r.mesh.scale.setScalar(1 + k * 2.6);
     r.mesh.material.opacity = 0.85 * (1 - k);
   }
 
@@ -99,10 +151,11 @@ function updateParticles(dt) {
   petals.geometry.attributes.position.needsUpdate = true;
 }
 
-function ring(x, y) {
+function ring(x, y, color = 0xffe27a) {
   const r = rings.find((q) => q.t < 0) || rings[0];
   r.t = 0;
   r.mesh.visible = true;
+  r.mesh.material.color.set(color);
   r.mesh.position.set(x, y + 0.03, 0);
   r.mesh.scale.setScalar(1);
 }
@@ -115,30 +168,27 @@ export function init(canvasEl, callbacks) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 200);
+  camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 220);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xe7c9a8, 1.5));
-  sun = new THREE.DirectionalLight(0xfff4e2, 2.3);
+  hemi = new THREE.HemisphereLight(0xffffff, 0xf2cfa8, 1.75);
+  scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xfff1dc, 1.9);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   const sc = sun.shadow.camera;
   sc.left = -8; sc.right = 8; sc.top = 8; sc.bottom = -8; sc.near = 1; sc.far = 70;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 4;
   scene.add(sun, sun.target);
 
-  scene.add(buildBoard());
   tower = new THREE.Group();
   scene.add(tower);
 
-  const tex = dotTexture();
-  pGeo = new THREE.BufferGeometry();
-  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-  pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 4));
-  pPos.fill(-9999);
-  const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.26, map: tex, vertexColors: true, transparent: true, depthWrite: false }));
-  pts.frustumCulled = false;
-  scene.add(pts);
+  dots = new Particles(TEX.dot(), 0.28, 420);
+  stars = new Particles(TEX.star(), 0.42, 160);
+  hearts = new Particles(TEX.heart(), 0.46, 60);
+  scene.add(dots.points, stars.points, hearts.points);
 
   for (let i = 0; i < 3; i++) {
     const m = new THREE.Mesh(
@@ -155,18 +205,31 @@ export function init(canvasEl, callbacks) {
   for (let i = 0; i < PETALS; i++) {
     petalPos[i * 3] = (Math.random() - 0.5) * 20;
     petalPos[i * 3 + 1] = (Math.random() - 0.5) * 24;
-    petalPos[i * 3 + 2] = -2 - Math.random() * 6;
+    petalPos[i * 3 + 2] = -1 - Math.random() * 4;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(petalPos, 3));
-  petalMat = new THREE.PointsMaterial({ size: 0.3, map: tex, color: 0xfff3d6, transparent: true, opacity: 0.75, depthWrite: false });
+  petalMat = new THREE.PointsMaterial({ size: 0.3, map: TEX.dot(), color: 0xfff3d6, transparent: true, opacity: 0.8, depthWrite: false });
   petals = new THREE.Points(g, petalMat);
   petals.frustumCulled = false;
   scene.add(petals);
 
+  setWorld(0);
   resize();
   window.addEventListener('resize', resize);
   requestAnimationFrame(frame);
+}
+
+let worldNow = -1;
+export function setWorld(w, petal) {
+  if (petal && petalMat) petalMat.color.set(petal);
+  if (w === worldNow) return;
+  worldNow = w;
+  if (env) scene.remove(env.group);
+  env = buildEnv(w);
+  scene.add(env.group);
+  hemi.color.set(env.hemi[0]); hemi.groundColor.set(env.hemi[1]); hemi.intensity = env.hemi[2];
+  sun.color.set(env.sun[0]); sun.intensity = env.sun[1];
 }
 
 function resize() {
@@ -179,14 +242,19 @@ function resize() {
   camDist = Math.min(20, Math.max(8.5, 3.05 / (TAN * camera.aspect)));
 }
 
+function studio() {
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0xf0d8c4, 1.9));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.9);
+  dl.position.set(2, 6, 5);
+  sc.add(dl);
+  return sc;
+}
+
 // Renders every piece to a transparent PNG data URL (used by the collection and win screens).
 export function makeThumbs(size = 200) {
   const out = {};
-  const sc = new THREE.Scene();
-  sc.add(new THREE.HemisphereLight(0xffffff, 0xd8c8b8, 1.7));
-  const dl = new THREE.DirectionalLight(0xffffff, 2.2);
-  dl.position.set(2, 5, 4);
-  sc.add(dl);
+  const sc = studio();
   const cm = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   renderer.setPixelRatio(1);
   renderer.setSize(size, size, false);
@@ -194,7 +262,7 @@ export function makeThumbs(size = 200) {
     const m = buildPiece(def);
     sc.add(m);
     const d = 3.3 + def.hw * 1.7;
-    cm.position.set(d * 0.45, def.h / 2 + d * 0.55, d * 0.72);
+    cm.position.set(d * 0.3, def.h / 2 + d * 0.42, d * 0.86);
     cm.lookAt(0, def.h / 2, 0);
     renderer.render(sc, cm);
     out[def.id] = canvas.toDataURL('image/png');
@@ -206,24 +274,20 @@ export function makeThumbs(size = 200) {
 
 // Square, transparent render of a small tower: source art for the app icon and store graphics.
 export function renderHero(size, ids) {
-  const sc = new THREE.Scene();
-  sc.add(new THREE.HemisphereLight(0xffffff, 0xe0c8b0, 1.7));
-  const dl = new THREE.DirectionalLight(0xffffff, 2.4);
-  dl.position.set(2, 6, 5);
-  sc.add(dl);
+  const sc = studio();
   let y = 0;
   const offs = [0, 0.12, -0.08, 0.05, -0.1, 0.06];
   ids.forEach((id, i) => {
     const def = PIECES.find((p) => p.id === id);
     const m = buildPiece(def);
     m.position.set(offs[i % offs.length], y, 0);
-    m.rotation.y = i * 0.5;
+    m.rotation.y = i % 2 ? 0.22 : -0.18;
     sc.add(m);
     y += def.h;
   });
   const cm = new THREE.PerspectiveCamera(30, 1, 0.1, 80);
   const d = (y + 1.9) / (2 * Math.tan((15 * Math.PI) / 180));
-  cm.position.set(d * 0.3, y / 2 + d * 0.38, d * 0.9);
+  cm.position.set(d * 0.2, y / 2 + d * 0.3, d * 0.93);
   cm.lookAt(0, y / 2, 0);
   renderer.setPixelRatio(1);
   renderer.setSize(size, size, false);
@@ -241,19 +305,23 @@ function clearRun() {
   S.perfects = 0; S.placed = 0; S.coins = 0; S.revived = false; S.lastId = null; S.paused = false;
 }
 
+function item(mesh, def, x, y) {
+  return { mesh, x, y, hw: def.hw, h: def.h, def, sqT: 9, sqA: 0, wobT: 9, happy: 0, blink: 1 + Math.random() * 4 };
+}
+
 export function startIdle(pool) {
   clearRun();
   S.mode = 'idle';
   S.cfg = null;
   const n = Math.min(7, Math.max(5, pool.length + 3));
   for (let i = 0; i < n; i++) {
-    const def = pool[i % pool.length];
+    const def = pool[(i * 3 + 1) % pool.length];
     const mesh = buildPiece(def);
     const x = i === 0 ? 0 : (Math.random() - 0.5) * 0.3;
     mesh.position.set(x, S.topY, 0);
-    mesh.rotation.y = Math.random() * Math.PI;
+    mesh.rotation.y = (Math.random() - 0.5) * 0.5;
     tower.add(mesh);
-    S.stack.push({ mesh, x, y: S.topY, hw: def.hw, h: def.h, def, sqT: 9, sqA: 0 });
+    S.stack.push(item(mesh, def, x, S.topY));
     S.topY += def.h;
   }
 }
@@ -270,7 +338,6 @@ export function startRun(cfg) {
 
 export function setPaused(p) { S.paused = p; }
 export function setRender(r) { S.render = r; }
-export function setPetalColor(c) { if (petalMat) petalMat.color.set(c); }
 export function state() { return S; }
 export function result() {
   return {
@@ -285,6 +352,7 @@ export function revive() {
   S.lives = 2;
   S.mode = 'play';
   S.timers = [];
+  hearts.emit(14, cam.x, S.topY + 1, 0, { colors: ['#ff7a9a', '#ffb3c4'], speed: 3, up: 4, grav: 3, life: 1.2 });
   spawn();
   cb.hud(S);
 }
@@ -313,7 +381,7 @@ function spawn() {
   };
   if (cur.lucky) {
     cur.fx = new THREE.Group();
-    const geo = new THREE.OctahedronGeometry(0.11);
+    const geo = new THREE.OctahedronGeometry(0.12);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd84a });
     for (let i = 0; i < 5; i++) {
       const s = new THREE.Mesh(geo, mat);
@@ -324,6 +392,7 @@ function spawn() {
     mesh.add(cur.fx);
   }
   S.cur = cur;
+  sfx('pop');
   moveCur(0);
 }
 
@@ -339,7 +408,7 @@ function moveCur(dt) {
   let v = c.pattern === 'sine' ? -Math.cos(c.u * Math.PI * 2) : 1 - 4 * Math.abs(c.u - 0.5);
   if (c.pattern === 'dash') v = Math.sign(v) * (1 - Math.pow(1 - Math.abs(v), 3));
   c.x = top().x + R * v;
-  c.y = S.topY + HOVER + Math.sin(S.time * 4) * 0.05;
+  c.y = S.topY + HOVER + Math.sin(S.time * 4) * 0.06;
 }
 
 export function tap() {
@@ -362,11 +431,18 @@ function screenPos(x, y) {
   return [(v3.x * 0.5 + 0.5) * W, (-v3.y * 0.5 + 0.5) * H];
 }
 
+function setEyes(mesh, k) {
+  for (const e of mesh.userData.eyes) e.scale.y = k;
+  const show = k > 0.6;
+  for (const s of mesh.userData.shines) s.visible = show;
+}
+
 function land() {
   const c = S.cur, below = top();
   S.cur = null;
   if (c.fx) c.mesh.remove(c.fx);
   c.mesh.scale.setScalar(1);
+  c.mesh.rotation.z = 0;
   const dx = c.x - below.x, adx = Math.abs(dx), dir = Math.sign(dx) || 1;
 
   if (adx > below.hw * EDGE) {
@@ -377,10 +453,12 @@ function land() {
     S.combo = 0;
     S.lives--;
     S.livesLost++;
-    cam.shake = 0.55;
+    cam.shake = 0.6;
     sfx('miss');
     cb.haptic([70, 40, 70]);
-    emit(10, c.x, S.topY, 0, { colors: ['#ffffff', '#f3ecdc'], speed: 3, up: 3 });
+    cb.flash('miss');
+    dots.emit(14, c.x, S.topY, 0, { colors: ['#ffffff', '#ffe9d6'], speed: 3.5, up: 3 });
+    for (const p of S.stack.slice(-4)) { p.wobT = 0; p.wobA = 0.5; }
     const [sx, sy] = screenPos(c.x, S.topY + 0.6);
     cb.float('MISS', sx, sy, 'bad');
     cb.hud(S);
@@ -388,6 +466,7 @@ function land() {
       S.mode = 'over';
       after(0.9, () => { sfx('lose'); cb.lose(result()); });
     } else {
+      if (S.lives === 1) after(0.3, () => sfx('warn'));
       after(0.45, () => { if (S.mode === 'play') spawn(); });
     }
     return;
@@ -397,8 +476,11 @@ function land() {
   if (perfect) c.x = below.x;
   const y = S.topY;
   c.mesh.position.set(c.x, y, 0);
-  S.stack.push({ mesh: c.mesh, x: c.x, y, hw: c.def.hw, h: c.def.h, def: c.def, sqT: 0, sqA: 1 });
-  for (let i = S.stack.length - 2, k = 0; i >= 0 && k < 3; i--, k++) { S.stack[i].sqT = 0; S.stack[i].sqA = 0.3 - k * 0.08; }
+  const it = item(c.mesh, c.def, c.x, y);
+  it.sqT = 0; it.sqA = 1;
+  S.stack.push(it);
+  // the impact ripples down the tower
+  for (let i = S.stack.length - 2, k = 1; i >= 0 && k <= 6; i--, k++) { S.stack[i].sqT = -k * 0.035; S.stack[i].sqA = 0.42 * Math.pow(0.72, k); }
   S.topY += c.def.h;
   S.placed++;
   const [sx, sy] = screenPos(c.x, S.topY + 0.5);
@@ -410,30 +492,43 @@ function land() {
     S.bestCombo = Math.max(S.bestCombo, S.combo);
     S.score += 20 + 10 * Math.min(S.combo, 8);
     gained += 1;
-    ring(c.x, S.topY);
-    emit(26, c.x, S.topY, 0, { colors: ['#ffe27a', '#ffffff', '#ffb84a'], speed: 5, up: 3.5, grav: 7, life: 0.8, spread: c.def.hw * 0.7 });
-    cam.shake = 0.16;
+    it.happy = 0.9;
+    ring(c.x, S.topY, S.combo >= FEVER ? 0xff9ac0 : 0xffe27a);
+    stars.emit(10 + Math.min(S.combo, 8) * 2, c.x, S.topY, 0, { colors: ['#ffe27a', '#ffffff', '#ffc24a'], speed: 5, up: 4, grav: 8, life: 0.9, spread: c.def.hw * 0.7 });
+    dots.emit(14, c.x, S.topY, 0, { colors: ['#fff6d0', '#ffffff'], speed: 4, up: 2.5, grav: 5, life: 0.6, spread: c.def.hw * 0.8 });
+    cam.shake = 0.14 + Math.min(S.combo, 6) * 0.02;
     sfx('perfect', S.combo);
     cb.haptic(25);
+    cb.flash('perfect');
     cb.float(S.combo > 1 ? `PERFECT ×${S.combo}` : 'PERFECT', sx, sy, 'perfect');
+    if (S.combo === FEVER) {
+      after(0.12, () => sfx('fever'));
+      hearts.emit(16, c.x, S.topY, 0, { colors: ['#ff7a9a', '#ffb3c4', '#ffffff'], speed: 4, up: 5, grav: 4, life: 1.3 });
+      cb.flash('fever');
+      cb.float('FEVER!', sx, sy - 80, 'fever');
+      for (const p of S.stack.slice(-8)) p.happy = 1.2;
+    }
     if (S.combo % 5 === 0 && S.lives < MAX_LIVES) {
       S.lives++;
       sfx('life');
+      hearts.emit(8, c.x, S.topY, 0, { colors: ['#ff5f7e'], speed: 2, up: 5, grav: 3, life: 1.2 });
       cb.float('+1 LIFE', sx, sy - 44, 'life');
     }
   } else {
     S.combo = 0;
     S.score += 10;
-    emit(9, c.x, y, 0, { colors: ['#ffffff', '#f3ecdc'], speed: 2.5, up: 1.6, life: 0.5, spread: c.def.hw * 0.8 });
+    const close = adx > below.hw * 0.6;
+    dots.emit(12, c.x, y, 0, { colors: ['#ffffff', '#fff1e0'], speed: 3, up: 1.6, grav: 4, life: 0.55, spread: c.def.hw * 0.8 });
     cam.shake = 0.07;
-    sfx('land');
+    sfx(close ? 'close' : 'land');
     cb.haptic(12);
-    cb.float(adx > below.hw * 0.6 ? 'CLOSE!' : '+10', sx, sy, adx > below.hw * 0.6 ? 'warn' : 'plain');
+    if (close) { it.wobT = 0; it.wobA = 1; }
+    cb.float(close ? 'CLOSE!' : '+10', sx, sy, close ? 'warn' : 'plain');
   }
   if (c.lucky) {
     gained += 5;
     sfx('coin');
-    emit(18, c.x, S.topY, 0, { colors: ['#ffd84a', '#fff1a8'], speed: 4, up: 5, grav: 12, life: 0.9 });
+    stars.emit(16, c.x, S.topY, 0, { colors: ['#ffd84a', '#fff1a8'], speed: 4, up: 6, grav: 12, life: 1 });
     cb.float('LUCKY +5', sx, sy - 70, 'coin');
   }
   if (c.def.bonus) gained += c.def.bonus;
@@ -444,12 +539,22 @@ function land() {
     S.mode = 'win';
     sfx('win');
     cb.haptic([30, 50, 30, 50, 80]);
-    const confetti = ['#ff5e7a', '#ffd84a', '#5ee0a0', '#5eb8ff', '#c98bff', '#ffffff'];
-    for (let i = 0; i < 6; i++) {
-      after(i * 0.28, () => emit(46, cam.x + (Math.random() - 0.5) * 3, S.topY + 1 + Math.random() * 2, 0, { colors: confetti, speed: 7, up: 7, grav: 9, life: 1.6, spread: 0.5 }));
+    for (const p of S.stack) p.happy = 6;
+    for (let i = 0; i < 7; i++) {
+      after(i * 0.25, () => {
+        const fx = cam.x + (Math.random() - 0.5) * 4, fy = S.topY * (0.4 + Math.random() * 0.6) + 1;
+        dots.emit(40, fx, fy, 0, { colors: CONFETTI, speed: 7, up: 7, grav: 9, life: 1.6, spread: 0.5 });
+        stars.emit(10, fx, fy, 0, { colors: CONFETTI, speed: 6, up: 6, grav: 7, life: 1.4 });
+        if (i % 2 === 0) sfx('firework');
+      });
     }
     after(1.9, () => cb.win(result()));
   } else {
+    if (S.cfg.mode === 'endless' && S.placed % 10 === 0) {
+      sfx('milestone');
+      dots.emit(40, c.x, S.topY + 1, 0, { colors: CONFETTI, speed: 6, up: 6, grav: 9, life: 1.3 });
+      cb.float(`${S.placed} HIGH!`, W / 2, H * 0.3, 'big');
+    }
     after(0.12, () => { if (S.mode === 'play' && !S.cur) spawn(); });
   }
 }
@@ -471,12 +576,20 @@ function update(dt) {
       c.mesh.scale.setScalar(Math.max(0.01, 1 + 2.2 * k * k * k + 1.2 * k * k));
     }
     if (c.fx) c.fx.rotation.y += dt * 4;
+    S.trail -= dt;
     if (c.dropping) {
       c.vy -= GRAV * dt;
       c.y += c.vy * dt;
+      c.mesh.scale.set(0.9, 1.14, 0.9); // stretch while falling
+      dots.emit(2, c.x, c.y + c.def.h, 0, { colors: ['#ffffff'], speed: 0.4, up: 0.2, grav: 0, life: 0.25, spread: c.def.hw * 0.5 });
       if (c.y <= S.topY) { c.y = S.topY; land(); }
     } else if (S.mode === 'play') {
       moveCur(dt);
+      c.mesh.rotation.z = Math.sin(S.time * 5) * 0.04;
+      if (S.trail <= 0 && (S.combo >= 3 || c.lucky)) {
+        S.trail = 0.06;
+        stars.emit(1, c.x, c.y + c.def.h / 2, 0, { colors: S.combo >= FEVER ? ['#ff9ac0', '#ffe27a'] : ['#ffe27a'], speed: 0.6, up: 0.4, grav: 2, life: 0.5, spread: c.def.hw });
+      }
     }
     if (S.cur === c) c.mesh.position.set(c.x, c.y, 0);
   }
@@ -490,26 +603,40 @@ function update(dt) {
     if (f.mesh.position.y < cam.y - 16) { tower.remove(f.mesh); S.falling.splice(i, 1); }
   }
 
-  const showAll = S.mode === 'win' || S.mode === 'idle';
-  for (let i = S.stack.length - 1; i >= 0; i--) {
+  const win = S.mode === 'win', showAll = win || S.mode === 'idle';
+  const n = S.stack.length;
+  for (let i = n - 1; i >= 0; i--) {
     const p = S.stack[i];
     p.mesh.visible = showAll || p.y > S.topY - 15;
+    if (!p.mesh.visible) continue;
     if (p.sqT < 0.7) {
       p.sqT += dt;
-      const k = p.sqT >= 0.7 ? 0 : Math.exp(-7 * p.sqT) * Math.cos(20 * p.sqT) * p.sqA;
-      p.mesh.scale.set(1 + 0.16 * k, 1 - 0.28 * k, 1 + 0.16 * k);
+      const k = p.sqT < 0 || p.sqT >= 0.7 ? 0 : Math.exp(-7 * p.sqT) * Math.cos(20 * p.sqT) * p.sqA;
+      p.mesh.scale.set(1 + 0.18 * k, 1 - 0.3 * k, 1 + 0.18 * k);
     }
+    if (p.wobT < 0.9) {
+      p.wobT += dt;
+      p.mesh.rotation.z = p.wobT >= 0.9 ? 0 : Math.sin(p.wobT * 22) * 0.09 * p.wobA * Math.exp(-4.5 * p.wobT);
+    }
+    // faces: blink now and then, squint happily after a perfect
+    if (p.happy > 0) { p.happy -= dt; setEyes(p.mesh, p.happy > 0 ? 0.3 : 1); }
+    else {
+      p.blink -= dt;
+      if (p.blink < 0) { p.blink = 2 + Math.random() * 4; setEyes(p.mesh, 1); }
+      else if (p.blink < 0.12) setEyes(p.mesh, 0.15);
+    }
+    p.mesh.position.y = win ? p.y + Math.max(0, Math.sin(S.time * 7 - i * 0.55)) * 0.16 : p.y;
   }
-  updateParticles(dt);
+  updateFx(dt);
 }
 
 function updateCamera(dt) {
-  let tx, ty, td;
+  let tx, ty, td, yaw = 0;
   if (S.mode === 'idle') {
-    cam.yaw += dt * 0.3;
-    tx = 0; ty = S.topY * 0.5 + 0.2; td = Math.max(8.5, camDist * 0.6);
+    yaw = Math.sin(S.time * 0.35) * 0.45;
+    tx = 0; ty = S.topY * 0.5 + 0.2; td = Math.max(8.5, camDist * 0.62);
   } else if (S.mode === 'win') {
-    cam.yaw += dt * 0.45;
+    yaw = Math.sin(S.time * 0.6) * 0.4;
     tx = S.stack.length ? (S.stack[0].x + top().x) / 2 : 0;
     ty = S.topY * 0.5;
     td = Math.max(camDist * 0.7, ((S.topY + 4) / (2 * TAN)) * 1.08);
@@ -519,6 +646,7 @@ function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 5);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
+  cam.yaw += (yaw - cam.yaw) * k;
   cam.d += (td - cam.d) * (1 - Math.exp(-dt * 2.5));
   cam.shake *= Math.exp(-dt * 9);
   const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
@@ -527,6 +655,7 @@ function updateCamera(dt) {
   sun.position.set(cam.x + 2.5, Math.max(cam.y + 12, S.topY + 6), 7);
   sun.target.position.set(cam.x, cam.y - 1, 0);
   sun.target.updateMatrixWorld();
+  env.update(S.time, cam.x, cam.y);
 }
 
 function frame(now) {

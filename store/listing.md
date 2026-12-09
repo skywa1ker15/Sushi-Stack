@@ -39,4 +39,4 @@ Slide. Tap. Stack. Repeat.
 
 - `icon-512.png`: app icon (512×512)
 - `feature-1024x500.png`: feature graphic
-- `screenshots/`: six 1080×1920 phone screenshots
+- `screenshots/`: eight 1080×1920 phone screenshots

@@ -233,18 +233,25 @@ const actionShot = async (name, label) => {
   await pb.evaluate(() => { document.getElementById('shot-float').remove(); window.__sushi.game.setPaused(false); });
 };
 
-await seed({ coins: 1240, stars: stars(20), unlockedLevel: 21, best: 47, owned: ['unagi', 'gold'], tutorialDone: true });
+await seed({ coins: 1240, stars: stars(25), unlockedLevel: 26, best: 47, owned: ['unagi', 'gold'], tutorialDone: true });
 await pb.waitForTimeout(1500);
 await snap('1-home.png');
 await pb.click('#home [data-act=map]');
 await pb.waitForTimeout(300);
 await snap('4-map.png');
-await pb.click('#map .node[data-n="21"]', { force: true });
-for (const dx of [0.1, -0.3, 0, 0.25, 0, 0, -0.2, 0, 0, 0.3, 0, 0]) await drop(pb, dx);
-await drop(pb, 0);
-await actionShot('3-night-market.png', 'PERFECT ×3');
-await pb.evaluate(() => window.onAndroidBack());
-await pb.click('#modal [data-act=quit]');
+// Plays a few drops of a level (the last three perfect) and captures an action still.
+const levelShot = async (n, offsets, name) => {
+  await pb.click(`#map .node[data-n="${n}"]`, { force: true });
+  for (const dx of offsets) await drop(pb, dx);
+  await actionShot(name, 'PERFECT ×3');
+};
+const backToMap = async () => { await pb.evaluate(() => window.onAndroidBack()); await pb.click('#modal [data-act=quit]'); };
+await levelShot(21, [0.1, -0.3, 0, 0.25, 0, 0, -0.2, 0, 0, 0.3, 0, 0, 0], '3-night-market.png');
+await backToMap();
+await levelShot(26, [0, 0.2, -0.25, 0, 0.3, 0, 0, 0], '7-neo-tokyo.png');
+await backToMap();
+await levelShot(14, [0.2, 0, -0.3, 0, 0.2, 0, 0, 0], '8-sakura-park.png');
+await backToMap();
 await pb.click('#map [data-act=home]');
 await pb.click('#home [data-act=collection]');
 await pb.waitForTimeout(300);
@@ -252,10 +259,7 @@ await snap('6-collection.png');
 
 await seed({ coins: 310, stars: stars(8), unlockedLevel: 9, best: 18, owned: [], tutorialDone: true });
 await pb.click('#home [data-act=map]');
-await pb.click('#map .node[data-n="9"]', { force: true });
-for (const dx of [0, 0.3, -0.2, 0, 0]) await drop(pb, dx);
-await drop(pb, 0);
-await actionShot('2-gameplay.png', 'PERFECT ×3');
+await levelShot(9, [0, 0.3, -0.2, 0, 0, 0], '2-gameplay.png');
 let rb;
 do { rb = await drop(pb, 0); } while (rb.mode === 'play');
 await modal(pb);
@@ -302,8 +306,8 @@ await compose(join(root, 'store/feature-1024x500.png'), 1024, 500, `<div style="
 
 if (!ICONS_ONLY) {
 // contact sheet for a quick visual review
-const sheet = ['1-home', '2-gameplay', '3-night-market', '4-map', '5-level-clear', '6-collection'];
-await pc.setViewportSize({ width: 270 * 6, height: 480 });
+const sheet = ['1-home', '2-gameplay', '8-sakura-park', '3-night-market', '7-neo-tokyo', '4-map', '5-level-clear', '6-collection'];
+await pc.setViewportSize({ width: 270 * 8, height: 480 });
 await pc.evaluate((imgs) => {
   document.body.innerHTML = imgs.map((s) => `<img src="${s}" style="width:270px;height:480px;float:left">`).join('');
   return Promise.all([...document.images].map((i) => i.decode()));

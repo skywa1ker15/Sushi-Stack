@@ -3,11 +3,11 @@ export const PER_WORLD = 6;
 
 // sky: gradient stops from ground to stratosphere
 export const WORLDS = [
-  { name: 'Sushi Bar', sky: ['#ffd9a8', '#ffb37e', '#ff8e72', '#7a4a8c'], petal: '#fff3d6', tint: '#e8553d' },
-  { name: 'Bamboo Garden', sky: ['#e3f6c8', '#a8dfa0', '#5fbf9a', '#2a7f8f'], petal: '#d8f5a2', tint: '#3d9b6a' },
-  { name: 'Sakura Park', sky: ['#ffe3ee', '#ffc0d6', '#f59ac0', '#8a6bd1'], petal: '#ff9cc2', tint: '#e0558f' },
-  { name: 'Night Market', sky: ['#ff9e6d', '#c9507a', '#5b2a86', '#1a1440'], petal: '#ffd27a', tint: '#8a3f9e' },
-  { name: 'Neo Tokyo', sky: ['#3a1c71', '#24246b', '#0f1b4d', '#050816'], petal: '#6ef3ff', tint: '#3d5bd9' },
+  { name: 'Sushi Bar', sky: ['#ffe8c4', '#ffd0a0', '#ffb5a0', '#c7a0e0'], petal: '#fff6e0', tint: '#f08a5a' },
+  { name: 'Bamboo Garden', sky: ['#e9f8cf', '#c4ecc0', '#9fdcd0', '#8cc4e8'], petal: '#e4f8b8', tint: '#5fb07a' },
+  { name: 'Sakura Park', sky: ['#ffeaf1', '#ffd0e0', '#f8b4d4', '#b8a4ec'], petal: '#ffa8c8', tint: '#ee6f9f' },
+  { name: 'Night Market', sky: ['#f4a488', '#c878a8', '#7a5ab8', '#3a3478'], petal: '#ffe08a', tint: '#8a5ab8' },
+  { name: 'Neo Tokyo', sky: ['#6a5ac8', '#4a48a8', '#2e3484', '#1c1c54'], petal: '#8af4ff', tint: '#5a6ae0'},
 ];
 
 export function patternsFor(step) {

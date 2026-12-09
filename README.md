@@ -3,17 +3,18 @@
 A 3D tower-stacking game for Android. Sushi slides across the screen; tap to drop it and build the tallest tower you can.
 
 - 30 levels across 5 worlds on a progression map, plus an Endless mode
-- 14 procedurally modelled 3D sushi rolls (10 unlocked by progress, 4 bought with coins)
+- 14 kawaii clay-style 3D sushi rolls with animated faces (10 unlocked by progress, 4 bought with coins)
+- A modelled 3D environment and its own music mood for each world
 - Perfect-drop combos, lucky golden pieces, life regeneration, 3-star ratings
 - Coins, daily gift streak, paid continue, roll shop
-- Synthesised music and sound effects, particles, screen shake, haptics
+- Synthesised music and sound effects, star/heart particles, fever mode, screen flashes and shake, haptics
 - Fully offline: no ads, no accounts, no network permission, no data collection
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `web/` | The game (three.js, plain JS/CSS). Entry: `web/src/main.js` |
+| `web/` | The game (three.js, plain JS/CSS). Entry: `web/src/main.js`; models in `models.js`, worlds in `env.js` |
 | `android/` | Android wrapper: a full-screen WebView serving the bundled game from APK assets |
 | `tools/build.mjs` | Bundles `web/` into `android/app/src/main/assets/www` |
 | `tools/test.mjs` | End-to-end test in headless Chromium; also captures store screenshots and icons |
