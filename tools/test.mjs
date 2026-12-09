@@ -11,8 +11,10 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const www = join(root, 'android/app/src/main/assets/www');
 const shots = join(root, 'store/screenshots');
+const extra = join(root, 'store/extra');
 const res = join(root, 'android/app/src/main/res');
 mkdirSync(shots, { recursive: true });
+mkdirSync(extra, { recursive: true });
 
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const server = createServer((req, rsp) => {
@@ -78,14 +80,15 @@ const boot = await page.evaluate(() => ({
   mode: window.__sushi.game.state().mode,
   idle: window.__sushi.game.state().stack.length,
 }));
-check('boots to home with idle 3D tower', boot.mode === 'idle' && boot.idle >= 5 && await visible(page, '#home'), `idle pieces ${boot.idle}`);
-check('renders a thumbnail for all 14 rolls', boot.thumbs === 14, boot.thumbs);
+check('boots to home with idle 3D tower', boot.mode === 'idle' && boot.idle >= 4 && await visible(page, '#home'), `idle pieces ${boot.idle}`);
+check('renders a thumbnail for all 24 rolls', boot.thumbs === 24, boot.thumbs);
+check('navigation bar with 4 destinations, home selected', (await page.$$eval('#nav .nav-item', (n) => n.map((x) => x.dataset.act + (x.classList.contains('on') ? '*' : '')).join())) === 'home*,map,collection,missions');
 check('endless is locked for a new player', await page.$eval('#home [data-act=endless]', (b) => b.disabled));
 check('back on home is not consumed (app exits)', (await page.evaluate(() => window.onAndroidBack())) === false);
 
-await page.click('#home [data-act=map]');
+await page.click('#nav [data-act=map]');
 const nodes = await page.$$eval('#map .node', (n) => ({ total: n.length, locked: n.filter((x) => x.classList.contains('locked')).length }));
-check('map shows 30 levels, 29 locked', nodes.total === 30 && nodes.locked === 29, JSON.stringify(nodes));
+check('map shows 48 levels, 47 locked', nodes.total === 48 && nodes.locked === 47, JSON.stringify(nodes));
 
 await page.click('#map .node[data-n="1"]', { force: true });
 let st = await state(page);
@@ -96,7 +99,7 @@ check('level 1 pool is the two starter rolls', st.pool.join() === 'tekka,sake', 
 await page.evaluate(() => new Promise((ok) => {
   const S = window.__sushi.game.state();
   const f = () => {
-    if (S.cur && !S.cur.dropping && S.cur.pop >= 1 && Math.abs(S.cur.x) < 0.5) {
+    if (S.cur && !S.cur.dropping && S.cur.pop >= 1 && Math.abs(S.cur.off) < 0.5) {
       document.getElementById('c').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       ok();
     } else requestAnimationFrame(f);
@@ -109,7 +112,10 @@ check('real tap drops and lands the piece; hint hides', !(await visible(page, '#
 let r;
 for (let i = 0; i < 4; i++) r = await drop(page, 0.05);
 check('perfect drops build a combo', r.placed === 5 && r.combo >= 4 && r.score > 100 && r.coins >= 4, JSON.stringify(r));
-r = await drop(page, 0.4);
+const axes = await page.evaluate(() => window.__sushi.game.state().stack.map((p) => p.axis).join(''));
+check('rolls slide in from alternating sides (criss-cross stack)', axes === 'xzxzx', axes);
+check('fever meter fills with the combo', (await page.$$eval('#hud-fever i.on', (n) => n.length)) >= 4);
+r = await drop(page, 0.25);
 check('off-centre drop holds but breaks the combo', r.placed === 6 && r.combo === 0, JSON.stringify(r));
 r = await drop(page, 3.2);
 check('a miss costs a life, not a piece', r.placed === 6 && r.lives === 2 && r.mode === 'play', JSON.stringify(r));
@@ -126,6 +132,7 @@ let sv = await saved(page);
 check('win saves 2 stars (one life lost), unlocks level 2, pays coins', sv.stars['1'] === 2 && sv.unlockedLevel === 2 && sv.coins >= 30 && sv.tutorialDone, JSON.stringify({ s: sv.stars, u: sv.unlockedLevel, c: sv.coins }));
 check('win screen announces the new roll', (await page.$$eval('#modal .unlock', (u) => u.map((x) => x.textContent).join('|'))).includes('Kappa Maki'));
 
+let unlockText;
 for (const lvl of [2, 3]) {
   await page.click('#modal [data-act=next]');
   st = await state(page);
@@ -133,8 +140,9 @@ for (const lvl of [2, 3]) {
   await modal(page);
   sv = await saved(page);
   check(`level ${lvl} flawless run earns 3 stars`, sv.stars[String(lvl)] === 3 && sv.unlockedLevel === lvl + 1, JSON.stringify(sv.stars));
+  unlockText = await page.$$eval('#modal .unlock', (u) => u.map((x) => x.textContent).join('|'));
+  if (lvl === 2) check('5 stars unlock the Matcha theme; win streak pays a bonus', unlockText.includes('Matcha') && sv.streak === 2 && (await page.$('#modal .chip.streak')) !== null, `${unlockText} streak ${sv.streak}`);
 }
-const unlockText = await page.$$eval('#modal .unlock', (u) => u.map((x) => x.textContent).join('|'));
 check('level 3 unlocks Tuna Nigiri and Endless mode', unlockText.includes('Tuna Nigiri') && unlockText.includes('Endless'), unlockText);
 
 await page.click('#modal [data-act=next]');
@@ -154,16 +162,31 @@ await page.click('#modal [data-act=map]');
 const cur = await page.$$eval('#map .node', (n) => ({ current: n.filter((x) => x.classList.contains('current')).map((x) => x.dataset.n).join(), done: n.filter((x) => x.classList.contains('done')).length }));
 check('map marks 3 levels done and level 4 current', cur.current === '4' && cur.done === 3, JSON.stringify(cur));
 
-await page.click('#map [data-act=home]');
+await page.click('#nav [data-act=home]');
 check('endless unlocked on home', await page.$eval('#home [data-act=endless]', (b) => !b.disabled));
 await page.click('#home [data-act=endless]');
-for (let i = 0; i < 6; i++) r = await drop(page, i % 2 ? 0.3 : -0.25);
+for (let i = 0; i < 6; i++) r = await drop(page, i % 2 ? 0.22 : -0.2);
 check('endless stacks without a target', r.placed === 6 && r.mode === 'play', JSON.stringify(r));
 for (let i = 0; i < 3; i++) r = await drop(page, 3.4);
 await modal(page);
 sv = await saved(page);
 check('endless records best height', sv.best === 6 && (await page.$eval('#modal h2', (h) => h.textContent)) === 'New best!', sv.best);
 await page.click('#modal [data-act=home]');
+
+await page.click('#nav [data-act=missions]');
+const ms = await page.evaluate(() => {
+  const m = window.__sushi.save.missions;
+  return { rows: document.querySelectorAll('#missions .mission').length, active: m.list.filter((x) => x.progress > 0).length, xp: window.__sushi.save.xp, rank: document.querySelector('#missions .rank-badge b').textContent, streak: window.__sushi.save.streak };
+});
+check('missions: 3 daily missions track play, XP raises the chef rank, a loss resets the streak', ms.rows === 3 && ms.active >= 2 && ms.xp > 100 && +ms.rank >= 2 && ms.streak === 0, JSON.stringify(ms));
+const m0 = await page.evaluate(() => { const m = window.__sushi.save.missions.list[0]; m.progress = m.n; return m.reward; });
+await page.click('#nav [data-act=missions]');
+const badge = await page.$eval('#nav [data-act=missions]', (b) => !!b.querySelector('.badge.num'));
+const c1 = await page.evaluate(() => window.__sushi.save.coins);
+await page.click('#missions [data-act=mclaim][data-i="0"]');
+sv = await saved(page);
+check('a finished mission shows a badge and pays its reward once', badge && m0 === 30 && sv.coins === c1 + 30 && sv.missions.list[0].claimed && (await page.$('#missions [data-act=mclaim][data-i="0"]')) === null, JSON.stringify({ badge, m0, c1, c: sv.coins }));
+await page.click('#nav [data-act=home]');
 
 await page.click('#home [data-act=daily]');
 const c0 = (await saved(page)).coins;
@@ -181,17 +204,40 @@ await page.click('#modal [data-key=music]');
 await page.click('#modal [data-act=close]');
 
 await page.evaluate(() => { window.__sushi.save.coins = 200; });
-await page.click('#home [data-act=collection]');
+await page.click('#nav [data-act=collection]');
 const cards = await page.$$eval('#collection .card', (c) => c.length);
 await page.click('#collection [data-id=unagi]');
 sv = await saved(page);
-check('shop: 14 cards, buying Unagi spends 150 coins', cards === 14 && sv.owned.join() === 'unagi' && sv.coins === 50, JSON.stringify({ cards, owned: sv.owned, coins: sv.coins }));
+check('shop: 24 cards, buying Unagi spends 150 coins', cards === 24 && sv.owned.join() === 'unagi' && sv.coins === 50, JSON.stringify({ cards, owned: sv.owned, coins: sv.coins }));
+await page.click('#collection [data-tab=themes]');
+const th0 = await page.evaluate(() => ({ cards: document.querySelectorAll('#collection .tcard').length, sakura: !!document.querySelector('#collection [data-act=theme][data-id=sakura]') }));
+await page.click('#collection [data-act=theme][data-id=matcha]');
+const th1 = await page.evaluate(() => ({ theme: window.__sushi.save.theme, primary: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), on: document.querySelector('#collection .tcard.on b').textContent }));
+check('themes: 5 themes, Matcha applies its colours, Sakura stays locked at 8 stars', th0.cards === 5 && !th0.sakura && th1.theme === 'matcha' && th1.primary === '#3c6a32' && th1.on === 'Matcha', JSON.stringify({ th0, th1 }));
 check('back from collection returns home', (await page.evaluate(() => window.onAndroidBack())) === true && await visible(page, '#home'));
+
+await page.click('#home [data-act=play]', { force: true });
+const pl = await page.evaluate(() => { const S = window.__sushi.game.state(); return { mode: S.mode, n: S.cfg.n, nav: !document.getElementById('nav').classList.contains('hidden') }; });
+check('Play starts the current level and hides the navigation bar', pl.mode === 'play' && pl.n === 4 && !pl.nav, JSON.stringify(pl));
+await page.evaluate(() => window.onAndroidBack());
+await page.click('#modal [data-act=quit]');
+check('quit returns to the journey map', await visible(page, '#map') && await visible(page, '#nav'));
 
 await page.reload();
 await page.waitForFunction(() => window.__sushi);
-const re = await page.evaluate(() => ({ u: window.__sushi.save.unlockedLevel, c: window.__sushi.save.coins, o: window.__sushi.save.owned.join(), modal: !document.getElementById('modal').classList.contains('hidden') }));
-check('progress survives a restart', re.u === 4 && re.c === 50 && re.o === 'unagi' && !re.modal, JSON.stringify(re));
+const re = await page.evaluate(() => ({ u: window.__sushi.save.unlockedLevel, c: window.__sushi.save.coins, o: window.__sushi.save.owned.join(), t: window.__sushi.save.theme, p: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), modal: !document.getElementById('modal').classList.contains('hidden') }));
+check('progress and theme survive a restart', re.u === 4 && re.c === 50 && re.o === 'unagi' && re.t === 'matcha' && re.p === '#3c6a32' && !re.modal, JSON.stringify(re));
+const dyn = await page.evaluate(() => {
+  const c = { dark: true };
+  for (const k of ['primary', 'on-primary', 'primary-container', 'on-primary-container', 'secondary-container', 'on-secondary-container', 'tertiary', 'tertiary-container', 'on-tertiary-container', 'surface', 'surface-container', 'surface-container-high', 'surface-container-highest', 'on-surface', 'on-surface-variant', 'outline', 'outline-variant']) c[k] = '#123456';
+  window.onAndroidTheme(c);
+  document.querySelector('#nav [data-act=collection]').click();
+  document.querySelector('#collection [data-tab=themes]').click();
+  const offered = !!document.querySelector('#collection [data-act=theme][data-id=dynamic]');
+  document.querySelector('#collection [data-act=theme][data-id=dynamic]').click();
+  return { offered, theme: window.__sushi.save.theme, primary: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), dark: document.documentElement.classList.contains('dark') };
+});
+check('Material You palette from Android becomes a selectable theme', dyn.offered && dyn.theme === 'dynamic' && dyn.primary === '#123456' && dyn.dark, JSON.stringify(dyn));
 await ctxA.close();
 
 // ---------------- Phase B: store screenshots at 1080x1920 ----------------
@@ -202,26 +248,31 @@ const seed = async (data) => {
   await pb.goto(`${base}/__blank.html`);
   await pb.evaluate((d) => {
     const n = new Date();
-    d.daily = { last: `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`, streak: 3 };
+    const today = `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`;
+    d.daily = { last: today, streak: 3 };
+    d.missions = { day: today, chest: false, list: [
+      { id: 'perfects', n: 10, reward: 30, progress: 10, claimed: false },
+      { id: 'combo', n: 6, reward: 50, progress: 4, claimed: false },
+      { id: 'pieces', n: 100, reward: 80, progress: 63, claimed: false },
+    ] };
     localStorage.setItem('sushi-stack-save-v1', JSON.stringify(d));
   }, data);
   await pb.goto(`${base}/index.html`);
   await pb.waitForFunction(() => window.__sushi && document.fonts.status === 'loaded');
 };
 const stars = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, i % 4 === 2 ? 2 : 3]));
-const snap = (name) => pb.screenshot({ path: join(shots, name) });
+const snap = (name, dir = shots) => pb.screenshot({ path: join(dir, name) });
 // Waits for the next piece to be sliding clear of the tower, then re-shows the in-game "PERFECT" popup for the still.
-const actionShot = async (name, label) => {
+const actionShot = async (name, label, dir) => {
   await pb.evaluate((label) => new Promise((ok) => {
     const S = window.__sushi.game.state();
     const f = () => {
-      const top = S.stack[S.stack.length - 1];
-      if (S.cur && S.cur.pop >= 1 && Math.abs(S.cur.x - top.x) > 1.1) {
+      if (S.cur && S.cur.pop >= 1 && !S.cur.dropping && Math.abs(S.cur.off) > 1.15) {
         window.__sushi.game.setPaused(true);
         const d = document.createElement('div');
         d.className = 'float perfect';
         d.id = 'shot-float';
-        d.style.cssText = `left:${innerWidth / 2}px;top:${innerHeight / 2 + 34}px;animation:none`;
+        d.style.cssText = `left:${innerWidth / 2}px;top:${innerHeight * 0.4}px;animation:none`;
         d.textContent = label;
         document.getElementById('fx').appendChild(d);
         ok();
@@ -229,43 +280,61 @@ const actionShot = async (name, label) => {
     };
     f();
   }), label);
-  await snap(name);
+  await snap(name, dir);
   await pb.evaluate(() => { document.getElementById('shot-float').remove(); window.__sushi.game.setPaused(false); });
 };
-
-await seed({ coins: 1240, stars: stars(25), unlockedLevel: 26, best: 47, owned: ['unagi', 'gold'], tutorialDone: true });
-await pb.waitForTimeout(1500);
-await snap('1-home.png');
-await pb.click('#home [data-act=map]');
-await pb.waitForTimeout(300);
-await snap('4-map.png');
-// Plays a few drops of a level (the last three perfect) and captures an action still.
-const levelShot = async (n, offsets, name) => {
+// Plays a few drops of a level (ending on a perfect streak) and captures an action still.
+const levelShot = async (n, offsets, name, dir) => {
   await pb.click(`#map .node[data-n="${n}"]`, { force: true });
-  for (const dx of offsets) await drop(pb, dx);
-  await actionShot(name, 'PERFECT ×3');
+  let last;
+  for (const dx of offsets) last = await drop(pb, dx);
+  await actionShot(name, `PERFECT ×${last.combo}`, dir);
 };
 const backToMap = async () => { await pb.evaluate(() => window.onAndroidBack()); await pb.click('#modal [data-act=quit]'); };
-await levelShot(21, [0.1, -0.3, 0, 0.25, 0, 0, -0.2, 0, 0, 0.3, 0, 0, 0], '3-night-market.png');
-await backToMap();
-await levelShot(26, [0, 0.2, -0.25, 0, 0.3, 0, 0, 0], '7-neo-tokyo.png');
-await backToMap();
-await levelShot(14, [0.2, 0, -0.3, 0, 0.2, 0, 0, 0], '8-sakura-park.png');
-await backToMap();
-await pb.click('#map [data-act=home]');
-await pb.click('#home [data-act=collection]');
-await pb.waitForTimeout(300);
-await snap('6-collection.png');
 
-await seed({ coins: 310, stars: stars(8), unlockedLevel: 9, best: 18, owned: [], tutorialDone: true });
-await pb.click('#home [data-act=map]');
-await levelShot(9, [0, 0.3, -0.2, 0, 0, 0], '2-gameplay.png');
+// day worlds, default Peach theme
+await seed({ coins: 1240, stars: stars(19), unlockedLevel: 20, best: 47, owned: ['unagi', 'gold'], tutorialDone: true, xp: 5200, streak: 4 });
+await pb.waitForTimeout(1500);
+await snap('1-home.png');
+await pb.click('#nav [data-act=missions]');
+await pb.waitForTimeout(400);
+await snap('8-missions.png');
+await pb.click('#nav [data-act=collection]');
+await pb.waitForTimeout(400);
+await snap('6-collection.png');
+await pb.click('#nav [data-act=map]');
+await pb.waitForTimeout(400);
+await snap('4-map.png');
+await levelShot(9, [0.2, -0.2, 0, 0, 0, 0, 0], '2-gameplay.png');
 let rb;
 do { rb = await drop(pb, 0); } while (rb.mode === 'play');
 await modal(pb);
-await pb.waitForTimeout(1300);
+await pb.waitForTimeout(1500);
 await snap('5-level-clear.png');
-check('screenshot run: level 9 cleared with 3 stars', (await saved(pb)).stars['9'] === 3);
+check('screenshot run: level 9 cleared with 3 stars', (await pb.$$eval('#modal .stars-row svg.on', (n) => n.length)) === 3 && (await saved(pb)).streak === 5);
+await pb.click('#modal [data-act=map]');
+await levelShot(14, [0.2, 0, -0.2, 0, 0.2, 0, 0, 0], 'sakura-park.png', extra);
+await backToMap();
+await levelShot(20, [0, 0.2, -0.2, 0, 0, 0.2, 0, 0, 0, 0], '3-koi-pond.png');
+await backToMap();
+
+// night worlds, Midnight theme
+await seed({ coins: 2380, stars: stars(45), unlockedLevel: 46, best: 61, owned: ['unagi', 'gold', 'uni', 'rainbow'], tutorialDone: true, xp: 21000, streak: 7, theme: 'midnight' });
+await pb.waitForTimeout(1500);
+await snap('home-midnight.png', extra);
+await pb.click('#nav [data-act=collection]');
+await pb.click('#collection [data-tab=themes]');
+await pb.waitForTimeout(400);
+await snap('themes.png', extra);
+await pb.click('#nav [data-act=map]');
+await levelShot(27, [0, 0.2, -0.2, 0, 0, 0.2, 0, 0, 0], 'snowy-fuji.png', extra);
+await backToMap();
+await levelShot(33, [0.1, -0.2, 0, 0.2, 0, 0, -0.2, 0, 0, 0.2, 0, 0, 0, 0, 0], '7-night-market.png');
+await backToMap();
+await levelShot(39, [0, 0.2, -0.2, 0, 0.2, 0, 0, 0], 'neo-tokyo.png', extra);
+await backToMap();
+await levelShot(45, [0.2, 0, -0.2, 0, 0, 0.2, 0, 0, 0, 0, 0], 'starlight.png', extra);
+await backToMap();
 
 await ctxB.close();
 }
@@ -297,6 +366,8 @@ const art = (scale, shadow) => `<img src="HERO" style="position:absolute;left:50
 const square = (radius, scale) => `<div style="position:fixed;inset:0;background:${BG};border-radius:${radius};overflow:hidden">${art(scale, true)}</div>`;
 await compose(join(root, 'store/icon-512.png'), 512, 512, square('0', 118));
 await compose(join(res, 'mipmap-xxxhdpi/ic_launcher_foreground.png'), 432, 432, `<div style="position:fixed;inset:0;overflow:hidden">${art(82, false)}</div>`);
+// Android 13+ themed icon: a flat silhouette the launcher tints with the wallpaper colours.
+await compose(join(res, 'mipmap-xxxhdpi/ic_launcher_monochrome.png'), 432, 432, `<div style="position:fixed;inset:0;overflow:hidden"><img src="HERO" style="position:absolute;left:50%;top:50%;width:66%;transform:translate(-50%,-51%);filter:brightness(0)"></div>`);
 for (const [d, px] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]]) {
   await compose(join(res, `mipmap-${d}/ic_launcher.png`), px, px, square('22%', 118));
 }
@@ -306,12 +377,13 @@ await compose(join(root, 'store/feature-1024x500.png'), 1024, 500, `<div style="
 
 if (!ICONS_ONLY) {
 // contact sheet for a quick visual review
-const sheet = ['1-home', '2-gameplay', '8-sakura-park', '3-night-market', '7-neo-tokyo', '4-map', '5-level-clear', '6-collection'];
-await pc.setViewportSize({ width: 270 * 8, height: 480 });
+const sheet = ['1-home', '2-gameplay', '3-koi-pond', '4-map', '5-level-clear', '6-collection', '7-night-market', '8-missions'].map((n) => join(shots, `${n}.png`))
+  .concat(['sakura-park', 'snowy-fuji', 'neo-tokyo', 'starlight', 'themes', 'home-midnight'].map((n) => join(extra, `${n}.png`)));
+await pc.setViewportSize({ width: 270 * 7, height: 960 });
 await pc.evaluate((imgs) => {
   document.body.innerHTML = imgs.map((s) => `<img src="${s}" style="width:270px;height:480px;float:left">`).join('');
   return Promise.all([...document.images].map((i) => i.decode()));
-}, sheet.map((s) => `data:image/png;base64,${readFileSync(join(shots, `${s}.png`)).toString('base64')}`));
+}, sheet.map((f) => `data:image/png;base64,${readFileSync(f).toString('base64')}`));
 if (process.env.SHEET) await pc.screenshot({ path: process.env.SHEET });
 }
 await ctxC.close();

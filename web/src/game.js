@@ -1,7 +1,7 @@
 // 3D scene + stacking gameplay.
 import * as THREE from 'three';
 import { PIECES, buildPiece } from './models.js';
-import { buildEnv } from './env.js';
+import { buildEnv, FRAME_YAW } from './env.js';
 import { patternsFor } from './levels.js';
 import { sfx } from './audio.js';
 
@@ -14,12 +14,17 @@ const MAX_LIVES = 3;
 const FEVER = 5;          // perfect streak that triggers fever
 const FOV = 42;
 const TAN = Math.tan((FOV * Math.PI) / 360);
-const BOARD = { x: 0, hw: 1.9 };
+const BOARD = { x: 0, z: 0, ex: 1.65, ez: 1.65 };
+const YAW0 = Math.PI / 4;                 // the camera looks at the tower's corner
+const ELEV = 0.46;                        // camera height per unit of ground distance
+const CH = 1 / Math.sqrt(1 + ELEV * ELEV), CV = ELEV * CH;
+const SQ = Math.SQRT1_2;
+const LIFT = 0.5;                         // aim a little above the tower top so the sky shows
 const CONFETTI = ['#ff7a9a', '#ffd257', '#7be0a8', '#7cc4ff', '#c9a0ff', '#ffffff'];
 
-let renderer, scene, camera, hemi, sun, canvas, tower, env = null, cb = {};
+let renderer, scene, camera, hemi, sun, canvas, tower, frameGroup, marker, env = null, cb = {};
 let W = 1, H = 1, camDist = 17, lastT = 0;
-const cam = { x: 0, y: 1.5, d: 10, yaw: 0, shake: 0 };
+const cam = { x: 0, y: 1.5, z: 0, d: 10, yaw: YAW0, shake: 0 };
 const v3 = new THREE.Vector3();
 const col = new THREE.Color();
 
@@ -27,7 +32,7 @@ const S = {
   mode: 'idle', paused: false, render: true, cfg: null,
   stack: [], cur: null, falling: [], timers: [],
   topY: 0, lives: MAX_LIVES, livesLost: 0, score: 0, combo: 0, bestCombo: 0,
-  perfects: 0, placed: 0, coins: 0, time: 0, revived: false, lastId: null, trail: 0,
+  perfects: 0, placed: 0, coins: 0, luckies: 0, time: 0, revived: false, lastId: null, trail: 0,
 };
 
 // ---------- particles ----------
@@ -92,13 +97,16 @@ class Particles {
     for (let i = 0; i < n; i++) {
       const k = this.next;
       this.next = (this.next + 1) % this.max;
+      // across = screen-horizontal, depth = towards the camera
       const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.6);
-      this.pos[k * 3] = x + Math.cos(a) * spread;
+      const pa = Math.cos(a) * spread, pd = Math.sin(a) * spread * 0.5 + 0.6;
+      const va = Math.cos(a) * s, vd = Math.sin(a) * s * 0.4;
+      this.pos[k * 3] = x + (pa + pd) * SQ;
       this.pos[k * 3 + 1] = y + Math.random() * 0.1;
-      this.pos[k * 3 + 2] = z + Math.sin(a) * spread * 0.5 + 0.6;
-      this.vel[k * 3] = Math.cos(a) * s;
+      this.pos[k * 3 + 2] = z + (pd - pa) * SQ;
+      this.vel[k * 3] = (va + vd) * SQ;
       this.vel[k * 3 + 1] = up * (0.5 + Math.random());
-      this.vel[k * 3 + 2] = Math.sin(a) * s * 0.4;
+      this.vel[k * 3 + 2] = (vd - va) * SQ;
       col.set(colors[(Math.random() * colors.length) | 0]);
       this.col[k * 4] = col.r; this.col[k * 4 + 1] = col.g; this.col[k * 4 + 2] = col.b; this.col[k * 4 + 3] = 1;
       this.life[k] = this.span[k] = life * (0.6 + Math.random() * 0.6);
@@ -145,18 +153,19 @@ function updateFx(dt) {
     petalPos[i * 3 + 1] -= (0.35 + (i % 5) * 0.12) * dt;
     if (petalPos[i * 3 + 1] < cam.y - 12) petalPos[i * 3 + 1] += 24;
     else if (petalPos[i * 3 + 1] > cam.y + 12) petalPos[i * 3 + 1] -= 24;
-    if (petalPos[i * 3] < cam.x - 10) petalPos[i * 3] += 20;
-    else if (petalPos[i * 3] > cam.x + 10) petalPos[i * 3] -= 20;
+    const lx = (cam.x - cam.z) * SQ;
+    if (petalPos[i * 3] < lx - 10) petalPos[i * 3] += 20;
+    else if (petalPos[i * 3] > lx + 10) petalPos[i * 3] -= 20;
   }
   petals.geometry.attributes.position.needsUpdate = true;
 }
 
-function ring(x, y, color = 0xffe27a) {
+function ring(x, y, z, color = 0xffe27a) {
   const r = rings.find((q) => q.t < 0) || rings[0];
   r.t = 0;
   r.mesh.visible = true;
   r.mesh.material.color.set(color);
-  r.mesh.position.set(x, y + 0.03, 0);
+  r.mesh.position.set(x, y + 0.03, z);
   r.mesh.scale.setScalar(1);
 }
 
@@ -212,7 +221,16 @@ export function init(canvasEl, callbacks) {
   petalMat = new THREE.PointsMaterial({ size: 0.3, map: TEX.dot(), color: 0xfff3d6, transparent: true, opacity: 0.8, depthWrite: false });
   petals = new THREE.Points(g, petalMat);
   petals.frustumCulled = false;
-  scene.add(petals);
+  frameGroup = new THREE.Group();
+  frameGroup.rotation.y = FRAME_YAW;
+  frameGroup.add(petals);
+  scene.add(frameGroup);
+
+  // soft footprint on the tower top showing where the sliding piece will land
+  marker = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false }));
+  marker.rotation.x = -Math.PI / 2;
+  marker.visible = false;
+  scene.add(marker);
 
   setWorld(0);
   resize();
@@ -239,7 +257,7 @@ function resize() {
   renderer.setSize(W, H, false);
   camera.aspect = W / H;
   camera.updateProjectionMatrix();
-  camDist = Math.min(20, Math.max(8.5, 3.05 / (TAN * camera.aspect)));
+  camDist = Math.min(18, Math.max(8, 2.6 / (TAN * camera.aspect)));
 }
 
 function studio() {
@@ -302,26 +320,38 @@ function clearRun() {
   tower.clear();
   S.stack = []; S.cur = null; S.falling = []; S.timers = [];
   S.topY = 0; S.lives = MAX_LIVES; S.livesLost = 0; S.score = 0; S.combo = 0; S.bestCombo = 0;
-  S.perfects = 0; S.placed = 0; S.coins = 0; S.revived = false; S.lastId = null; S.paused = false;
+  S.perfects = 0; S.placed = 0; S.coins = 0; S.luckies = 0; S.revived = false; S.lastId = null; S.paused = false;
 }
 
-function item(mesh, def, x, y) {
-  return { mesh, x, y, hw: def.hw, h: def.h, def, sqT: 9, sqA: 0, wobT: 9, happy: 0, blink: 1 + Math.random() * 4 };
+// Half extents of a piece along world X and Z once it is turned for its slide axis.
+function extents(def, axis) {
+  if (def.round) return [def.hw, def.hw];
+  return axis === 'z' ? [def.hd, def.hw] : [def.hw, def.hd];
+}
+
+function orient(mesh, def, axis) {
+  mesh.rotation.y = def.round ? YAW0 : axis === 'z' ? Math.PI / 2 : 0;
+}
+
+function item(mesh, def, x, y, z, axis) {
+  const [ex, ez] = extents(def, axis);
+  return { mesh, x, y, z, ex, ez, axis, h: def.h, def, sqT: 9, sqA: 0, wobT: 9, wobA: 0, happy: 0, blink: 1 + Math.random() * 4 };
 }
 
 export function startIdle(pool) {
   clearRun();
   S.mode = 'idle';
   S.cfg = null;
-  const n = Math.min(7, Math.max(5, pool.length + 3));
+  const n = Math.min(5, Math.max(4, pool.length + 2));
   for (let i = 0; i < n; i++) {
     const def = pool[(i * 3 + 1) % pool.length];
+    const axis = i % 2 ? 'z' : 'x';
     const mesh = buildPiece(def);
-    const x = i === 0 ? 0 : (Math.random() - 0.5) * 0.3;
-    mesh.position.set(x, S.topY, 0);
-    mesh.rotation.y = (Math.random() - 0.5) * 0.5;
+    const x = i === 0 ? 0 : (Math.random() - 0.5) * 0.24, z = i === 0 ? 0 : (Math.random() - 0.5) * 0.24;
+    mesh.position.set(x, S.topY, z);
+    orient(mesh, def, axis);
     tower.add(mesh);
-    S.stack.push(item(mesh, def, x, S.topY));
+    S.stack.push(item(mesh, def, x, S.topY, z, axis));
     S.topY += def.h;
   }
 }
@@ -330,8 +360,8 @@ export function startRun(cfg) {
   clearRun();
   S.cfg = cfg;
   S.mode = 'play';
-  cam.yaw = 0;
   cam.x = 0;
+  cam.z = 0;
   spawn();
   cb.hud(S);
 }
@@ -342,7 +372,7 @@ export function state() { return S; }
 export function result() {
   return {
     score: S.score, perfects: S.perfects, placed: S.placed, livesLost: S.livesLost,
-    coins: S.coins, bestCombo: S.bestCombo, target: S.cfg ? S.cfg.target : 0, revived: S.revived,
+    coins: S.coins, bestCombo: S.bestCombo, luckies: S.luckies, target: S.cfg ? S.cfg.target : 0, revived: S.revived,
   };
 }
 
@@ -352,7 +382,7 @@ export function revive() {
   S.lives = 2;
   S.mode = 'play';
   S.timers = [];
-  hearts.emit(14, cam.x, S.topY + 1, 0, { colors: ['#ff7a9a', '#ffb3c4'], speed: 3, up: 4, grav: 3, life: 1.2 });
+  hearts.emit(14, cam.x, S.topY + 1, cam.z, { colors: ['#ff7a9a', '#ffb3c4'], speed: 3, up: 4, grav: 3, life: 1.2 });
   spawn();
   cb.hud(S);
 }
@@ -371,12 +401,16 @@ function spawn() {
   const endless = cfg.mode === 'endless';
   const pats = endless ? patternsFor(Math.floor(S.placed / 2)) : cfg.patterns;
   const base = endless ? Math.min(6.4, cfg.speed + S.placed * 0.045) : cfg.speed;
+  // pieces come in from alternating sides of the corner, like a criss-cross tower
+  const axis = S.placed % 2 === 0 ? 'x' : 'z';
+  const [ex, ez] = extents(def, axis);
   const mesh = buildPiece(def);
+  orient(mesh, def, axis);
   mesh.scale.setScalar(0.01);
   tower.add(mesh);
   const cur = {
-    def, mesh, pattern: pats[(Math.random() * pats.length) | 0], speed: base * (0.92 + Math.random() * 0.16),
-    u: Math.random() < 0.5 ? 0 : 0.5, dir: 1, flip: 0.6 + Math.random(), x: 0, y: S.topY + HOVER,
+    def, mesh, axis, ex, ez, pattern: pats[(Math.random() * pats.length) | 0], speed: base * (0.92 + Math.random() * 0.16),
+    u: Math.random() < 0.5 ? 0 : 0.5, dir: 1, flip: 0.6 + Math.random(), off: 0, x: 0, z: 0, y: S.topY + HOVER,
     pop: 0, dropping: false, vy: 0, lucky: S.placed >= 2 && Math.random() < 0.09, fx: null,
   };
   if (cur.lucky) {
@@ -396,6 +430,12 @@ function spawn() {
   moveCur(0);
 }
 
+function place(c, off) {
+  const b = top();
+  c.off = off;
+  if (c.axis === 'x') { c.x = b.x + off; c.z = b.z; } else { c.x = b.x; c.z = b.z + off; }
+}
+
 function moveCur(dt) {
   const c = S.cur;
   let du = c.speed / (4 * R);
@@ -407,7 +447,7 @@ function moveCur(dt) {
   c.u = (((c.u + c.dir * du * dt) % 1) + 1) % 1;
   let v = c.pattern === 'sine' ? -Math.cos(c.u * Math.PI * 2) : 1 - 4 * Math.abs(c.u - 0.5);
   if (c.pattern === 'dash') v = Math.sign(v) * (1 - Math.pow(1 - Math.abs(v), 3));
-  c.x = top().x + R * v;
+  place(c, R * v);
   c.y = S.topY + HOVER + Math.sin(S.time * 4) * 0.06;
 }
 
@@ -420,14 +460,14 @@ export function tap() {
   return true;
 }
 
-// Test/automation aid: park the sliding piece at an offset from the tower top.
-export function debugAlign(dx) {
-  if (S.cur && !S.cur.dropping) { S.cur.x = top().x + dx; S.cur.dropping = true; S.cur.vy = -7; return true; }
+// Test/automation aid: park the sliding piece at an offset (along its slide axis) from the tower top.
+export function debugAlign(off) {
+  if (S.cur && !S.cur.dropping) { place(S.cur, off); S.cur.dropping = true; S.cur.vy = -7; return true; }
   return false;
 }
 
-function screenPos(x, y) {
-  v3.set(x, y, 0).project(camera);
+function screenPos(x, y, z) {
+  v3.set(x, y, z).project(camera);
   return [(v3.x * 0.5 + 0.5) * W, (-v3.y * 0.5 + 0.5) * H];
 }
 
@@ -443,13 +483,18 @@ function land() {
   if (c.fx) c.mesh.remove(c.fx);
   c.mesh.scale.setScalar(1);
   c.mesh.rotation.z = 0;
-  const dx = c.x - below.x, adx = Math.abs(dx), dir = Math.sign(dx) || 1;
+  const onX = c.axis === 'x';
+  const be = onX ? below.ex : below.ez, ce = onX ? c.ex : c.ez;
+  // roughly: at least half of the piece must be supported (the serving board is more forgiving)
+  const tol = S.stack.length ? (EDGE * (be + ce)) / 2 : be - ce * 0.3;
+  const adx = Math.abs(c.off), dir = Math.sign(c.off) || 1;
 
-  if (adx > below.hw * EDGE) {
+  if (adx > tol) {
     // Missed the support: the piece tips over the edge (or plunges straight past).
-    const touching = adx < below.hw + c.def.hw;
-    c.mesh.position.set(c.x, S.topY, 0);
-    S.falling.push({ mesh: c.mesh, vx: touching ? dir * 2.6 : 0, vy: touching ? 2.5 : -9, vr: touching ? dir * (4 + Math.random() * 2) : dir * 1.5 });
+    const touching = adx < be + ce;
+    c.mesh.position.set(c.x, S.topY, c.z);
+    if (onX) c.mesh.rotation.order = 'ZYX';   // tip about the world axis it slid across
+    S.falling.push({ mesh: c.mesh, onX, v: touching ? dir * 2.6 : 0, vy: touching ? 2.5 : -9, vr: touching ? dir * (4 + Math.random() * 2) : dir * 1.5 });
     S.combo = 0;
     S.lives--;
     S.livesLost++;
@@ -457,9 +502,9 @@ function land() {
     sfx('miss');
     cb.haptic([70, 40, 70]);
     cb.flash('miss');
-    dots.emit(14, c.x, S.topY, 0, { colors: ['#ffffff', '#ffe9d6'], speed: 3.5, up: 3 });
+    dots.emit(14, c.x, S.topY, c.z, { colors: ['#ffffff', '#ffe9d6'], speed: 3.5, up: 3 });
     for (const p of S.stack.slice(-4)) { p.wobT = 0; p.wobA = 0.5; }
-    const [sx, sy] = screenPos(c.x, S.topY + 0.6);
+    const [sx, sy] = screenPos(c.x, S.topY + 0.6, c.z);
     cb.float('MISS', sx, sy, 'bad');
     cb.hud(S);
     if (S.lives <= 0) {
@@ -473,17 +518,17 @@ function land() {
   }
 
   const perfect = adx <= PERFECT;
-  if (perfect) c.x = below.x;
+  if (perfect) place(c, 0);
   const y = S.topY;
-  c.mesh.position.set(c.x, y, 0);
-  const it = item(c.mesh, c.def, c.x, y);
+  c.mesh.position.set(c.x, y, c.z);
+  const it = item(c.mesh, c.def, c.x, y, c.z, c.axis);
   it.sqT = 0; it.sqA = 1;
   S.stack.push(it);
   // the impact ripples down the tower
   for (let i = S.stack.length - 2, k = 1; i >= 0 && k <= 6; i--, k++) { S.stack[i].sqT = -k * 0.035; S.stack[i].sqA = 0.42 * Math.pow(0.72, k); }
   S.topY += c.def.h;
   S.placed++;
-  const [sx, sy] = screenPos(c.x, S.topY + 0.5);
+  const [sx, sy] = screenPos(c.x, S.topY + 0.5, c.z);
   let gained = 0;
 
   if (perfect) {
@@ -491,11 +536,11 @@ function land() {
     S.perfects++;
     S.bestCombo = Math.max(S.bestCombo, S.combo);
     S.score += 20 + 10 * Math.min(S.combo, 8);
-    gained += 1;
+    gained += S.combo >= FEVER ? 2 : 1;   // fever doubles perfect coins
     it.happy = 0.9;
-    ring(c.x, S.topY, S.combo >= FEVER ? 0xff9ac0 : 0xffe27a);
-    stars.emit(10 + Math.min(S.combo, 8) * 2, c.x, S.topY, 0, { colors: ['#ffe27a', '#ffffff', '#ffc24a'], speed: 5, up: 4, grav: 8, life: 0.9, spread: c.def.hw * 0.7 });
-    dots.emit(14, c.x, S.topY, 0, { colors: ['#fff6d0', '#ffffff'], speed: 4, up: 2.5, grav: 5, life: 0.6, spread: c.def.hw * 0.8 });
+    ring(c.x, S.topY, c.z, S.combo >= FEVER ? 0xff9ac0 : 0xffe27a);
+    stars.emit(10 + Math.min(S.combo, 8) * 2, c.x, S.topY, c.z, { colors: ['#ffe27a', '#ffffff', '#ffc24a'], speed: 5, up: 4, grav: 8, life: 0.9, spread: c.def.hw * 0.7 });
+    dots.emit(14, c.x, S.topY, c.z, { colors: ['#fff6d0', '#ffffff'], speed: 4, up: 2.5, grav: 5, life: 0.6, spread: c.def.hw * 0.8 });
     cam.shake = 0.14 + Math.min(S.combo, 6) * 0.02;
     sfx('perfect', S.combo);
     cb.haptic(25);
@@ -503,22 +548,22 @@ function land() {
     cb.float(S.combo > 1 ? `PERFECT ×${S.combo}` : 'PERFECT', sx, sy, 'perfect');
     if (S.combo === FEVER) {
       after(0.12, () => sfx('fever'));
-      hearts.emit(16, c.x, S.topY, 0, { colors: ['#ff7a9a', '#ffb3c4', '#ffffff'], speed: 4, up: 5, grav: 4, life: 1.3 });
+      hearts.emit(16, c.x, S.topY, c.z, { colors: ['#ff7a9a', '#ffb3c4', '#ffffff'], speed: 4, up: 5, grav: 4, life: 1.3 });
       cb.flash('fever');
-      cb.float('FEVER!', sx, sy - 80, 'fever');
+      cb.float('FEVER! ×2 COINS', sx, sy - 80, 'fever');
       for (const p of S.stack.slice(-8)) p.happy = 1.2;
     }
     if (S.combo % 5 === 0 && S.lives < MAX_LIVES) {
       S.lives++;
       sfx('life');
-      hearts.emit(8, c.x, S.topY, 0, { colors: ['#ff5f7e'], speed: 2, up: 5, grav: 3, life: 1.2 });
+      hearts.emit(8, c.x, S.topY, c.z, { colors: ['#ff5f7e'], speed: 2, up: 5, grav: 3, life: 1.2 });
       cb.float('+1 LIFE', sx, sy - 44, 'life');
     }
   } else {
     S.combo = 0;
     S.score += 10;
-    const close = adx > below.hw * 0.6;
-    dots.emit(12, c.x, y, 0, { colors: ['#ffffff', '#fff1e0'], speed: 3, up: 1.6, grav: 4, life: 0.55, spread: c.def.hw * 0.8 });
+    const close = adx > tol * 0.7;
+    dots.emit(12, c.x, y, c.z, { colors: ['#ffffff', '#fff1e0'], speed: 3, up: 1.6, grav: 4, life: 0.55, spread: c.def.hw * 0.8 });
     cam.shake = 0.07;
     sfx(close ? 'close' : 'land');
     cb.haptic(12);
@@ -527,8 +572,9 @@ function land() {
   }
   if (c.lucky) {
     gained += 5;
+    S.luckies++;
     sfx('coin');
-    stars.emit(16, c.x, S.topY, 0, { colors: ['#ffd84a', '#fff1a8'], speed: 4, up: 6, grav: 12, life: 1 });
+    stars.emit(16, c.x, S.topY, c.z, { colors: ['#ffd84a', '#fff1a8'], speed: 4, up: 6, grav: 12, life: 1 });
     cb.float('LUCKY +5', sx, sy - 70, 'coin');
   }
   if (c.def.bonus) gained += c.def.bonus;
@@ -542,9 +588,10 @@ function land() {
     for (const p of S.stack) p.happy = 6;
     for (let i = 0; i < 7; i++) {
       after(i * 0.25, () => {
-        const fx = cam.x + (Math.random() - 0.5) * 4, fy = S.topY * (0.4 + Math.random() * 0.6) + 1;
-        dots.emit(40, fx, fy, 0, { colors: CONFETTI, speed: 7, up: 7, grav: 9, life: 1.6, spread: 0.5 });
-        stars.emit(10, fx, fy, 0, { colors: CONFETTI, speed: 6, up: 6, grav: 7, life: 1.4 });
+        const a = (Math.random() - 0.5) * 4, fy = S.topY * (0.4 + Math.random() * 0.6) + 1;
+        const fx = cam.x + a * SQ, fz = cam.z - a * SQ;
+        dots.emit(40, fx, fy, fz, { colors: CONFETTI, speed: 7, up: 7, grav: 9, life: 1.6, spread: 0.5 });
+        stars.emit(10, fx, fy, fz, { colors: CONFETTI, speed: 6, up: 6, grav: 7, life: 1.4 });
         if (i % 2 === 0) sfx('firework');
       });
     }
@@ -552,7 +599,7 @@ function land() {
   } else {
     if (S.cfg.mode === 'endless' && S.placed % 10 === 0) {
       sfx('milestone');
-      dots.emit(40, c.x, S.topY + 1, 0, { colors: CONFETTI, speed: 6, up: 6, grav: 9, life: 1.3 });
+      dots.emit(40, c.x, S.topY + 1, c.z, { colors: CONFETTI, speed: 6, up: 6, grav: 9, life: 1.3 });
       cb.float(`${S.placed} HIGH!`, W / 2, H * 0.3, 'big');
     }
     after(0.12, () => { if (S.mode === 'play' && !S.cur) spawn(); });
@@ -581,25 +628,32 @@ function update(dt) {
       c.vy -= GRAV * dt;
       c.y += c.vy * dt;
       c.mesh.scale.set(0.9, 1.14, 0.9); // stretch while falling
-      dots.emit(2, c.x, c.y + c.def.h, 0, { colors: ['#ffffff'], speed: 0.4, up: 0.2, grav: 0, life: 0.25, spread: c.def.hw * 0.5 });
+      dots.emit(2, c.x, c.y + c.def.h, c.z, { colors: ['#ffffff'], speed: 0.4, up: 0.2, grav: 0, life: 0.25, spread: c.def.hw * 0.5 });
       if (c.y <= S.topY) { c.y = S.topY; land(); }
     } else if (S.mode === 'play') {
       moveCur(dt);
       c.mesh.rotation.z = Math.sin(S.time * 5) * 0.04;
       if (S.trail <= 0 && (S.combo >= 3 || c.lucky)) {
         S.trail = 0.06;
-        stars.emit(1, c.x, c.y + c.def.h / 2, 0, { colors: S.combo >= FEVER ? ['#ff9ac0', '#ffe27a'] : ['#ffe27a'], speed: 0.6, up: 0.4, grav: 2, life: 0.5, spread: c.def.hw });
+        stars.emit(1, c.x, c.y + c.def.h / 2, c.z, { colors: S.combo >= FEVER ? ['#ff9ac0', '#ffe27a'] : ['#ffe27a'], speed: 0.6, up: 0.4, grav: 2, life: 0.5, spread: c.def.hw });
       }
     }
-    if (S.cur === c) c.mesh.position.set(c.x, c.y, 0);
+    if (S.cur === c) c.mesh.position.set(c.x, c.y, c.z);
+  }
+  const live = S.cur;
+  const b = top();
+  marker.visible = !!live && !live.dropping && S.mode === 'play' && Math.abs(live.off) < (live.axis === 'x' ? b.ex : b.ez);
+  if (marker.visible) {
+    marker.position.set(live.x, S.topY + 0.02, live.z);
+    marker.scale.set(live.ex, live.ez, 1);
   }
 
   for (let i = S.falling.length - 1; i >= 0; i--) {
     const f = S.falling[i];
     f.vy -= GRAV * 0.45 * dt;
-    f.mesh.position.x += f.vx * dt;
     f.mesh.position.y += f.vy * dt;
-    f.mesh.rotation.z -= f.vr * dt;
+    if (f.onX) { f.mesh.position.x += f.v * dt; f.mesh.rotation.z -= f.vr * dt; }
+    else { f.mesh.position.z += f.v * dt; f.mesh.rotation.x += f.vr * dt; }
     if (f.mesh.position.y < cam.y - 16) { tower.remove(f.mesh); S.falling.splice(i, 1); }
   }
 
@@ -631,31 +685,36 @@ function update(dt) {
 }
 
 function updateCamera(dt) {
-  let tx, ty, td, yaw = 0;
+  let tx, ty, tz, td, yaw = YAW0;
   if (S.mode === 'idle') {
-    yaw = Math.sin(S.time * 0.35) * 0.45;
-    tx = 0; ty = S.topY * 0.5 + 0.2; td = Math.max(8.5, camDist * 0.62);
+    yaw = YAW0 + Math.sin(S.time * 0.35) * 0.35;
+    tx = 0; tz = 0; ty = 0.7; td = camDist * 1.3;   // tower stands between the logo and the buttons
   } else if (S.mode === 'win') {
-    yaw = Math.sin(S.time * 0.6) * 0.4;
-    tx = S.stack.length ? (S.stack[0].x + top().x) / 2 : 0;
-    ty = S.topY * 0.5;
-    td = Math.max(camDist * 0.7, ((S.topY + 4) / (2 * TAN)) * 1.08);
+    yaw = YAW0 + Math.sin(S.time * 0.6) * 0.4;
+    const t = top();
+    tx = S.stack.length ? (S.stack[0].x + t.x) / 2 : 0;
+    tz = S.stack.length ? (S.stack[0].z + t.z) / 2 : 0;
+    ty = S.topY * 0.5 - LIFT;
+    td = Math.max(camDist * 0.75, ((S.topY + 4) / (2 * TAN)) * 1.12);
   } else {
-    tx = top().x; ty = S.topY + 1.3; td = camDist;
+    const t = top();
+    tx = t.x; tz = t.z; ty = S.topY + 1.15; td = camDist;
   }
   const k = 1 - Math.exp(-dt * 5);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
+  cam.z += (tz - cam.z) * k;
   cam.yaw += (yaw - cam.yaw) * k;
   cam.d += (td - cam.d) * (1 - Math.exp(-dt * 2.5));
   cam.shake *= Math.exp(-dt * 9);
   const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
-  camera.position.set(cam.x + Math.sin(cam.yaw) * cam.d + sx, cam.y + cam.d * 0.28 + sy, Math.cos(cam.yaw) * cam.d);
-  camera.lookAt(cam.x + sx, cam.y + sy, 0);
-  sun.position.set(cam.x + 2.5, Math.max(cam.y + 12, S.topY + 6), 7);
-  sun.target.position.set(cam.x, cam.y - 1, 0);
+  camera.position.set(cam.x + Math.sin(cam.yaw) * cam.d * CH + sx, cam.y + cam.d * CV + sy, cam.z + Math.cos(cam.yaw) * cam.d * CH);
+  camera.lookAt(cam.x + sx, cam.y + LIFT + sy, cam.z);
+  // key light from the camera's upper left, so the two visible sides shade differently
+  sun.position.set(cam.x - 0.7, Math.max(cam.y + 12, S.topY + 6), cam.z + 6.3);
+  sun.target.position.set(cam.x, cam.y - 1, cam.z);
   sun.target.updateMatrixWorld();
-  env.update(S.time, cam.x, cam.y);
+  env.update(S.time, (cam.x - cam.z) * SQ, cam.y);
 }
 
 function frame(now) {

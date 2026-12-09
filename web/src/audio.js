@@ -8,11 +8,14 @@ const MINOR = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22];
 const INSEN = [0, 1, 5, 7, 10, 12, 13, 17, 19, 22];
 // One musical mood per world: key, scale, tempo, lead voice, and whether a beat plays.
 const MOODS = [
-  { root: 261.63, scale: MAJOR, step: 0.3, lead: 'triangle', beat: false },
-  { root: 233.08, scale: MAJOR, step: 0.34, lead: 'sine', beat: false },
-  { root: 261.63, scale: INSEN, step: 0.32, lead: 'triangle', beat: false },
-  { root: 220.0, scale: MINOR, step: 0.27, lead: 'triangle', beat: true },
-  { root: 293.66, scale: MINOR, step: 0.22, lead: 'square', beat: true },
+  { root: 261.63, scale: MAJOR, step: 0.3, lead: 'triangle', beat: false },  // Sushi Bar
+  { root: 233.08, scale: MAJOR, step: 0.34, lead: 'sine', beat: false },     // Bamboo Garden
+  { root: 261.63, scale: INSEN, step: 0.32, lead: 'triangle', beat: false }, // Sakura Park
+  { root: 246.94, scale: MAJOR, step: 0.36, lead: 'sine', beat: false },     // Koi Pond
+  { root: 293.66, scale: INSEN, step: 0.33, lead: 'sine', beat: false },     // Snowy Fuji
+  { root: 220.0, scale: MINOR, step: 0.27, lead: 'triangle', beat: true },   // Night Market
+  { root: 293.66, scale: MINOR, step: 0.22, lead: 'square', beat: true },    // Neo Tokyo
+  { root: 196.0, scale: MINOR, step: 0.3, lead: 'sine', beat: true },        // Starlight
 ];
 const _ = -1;
 const MELODY = [4, _, 5, 4, 2, _, 1, _, 2, _, 4, 2, 1, _, 0, _, 1, _, 2, 4, 5, _, 4, _, 7, _, 5, 4, 5, _, _, _,

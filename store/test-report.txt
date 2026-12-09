@@ -1,12 +1,15 @@
 PASS  boots to home with idle 3D tower
-PASS  renders a thumbnail for all 14 rolls
+PASS  renders a thumbnail for all 24 rolls
+PASS  navigation bar with 4 destinations, home selected
 PASS  endless is locked for a new player
 PASS  back on home is not consumed (app exits)
-PASS  map shows 30 levels, 29 locked
+PASS  map shows 48 levels, 47 locked
 PASS  level 1 starts with tutorial hint
 PASS  level 1 pool is the two starter rolls
 PASS  real tap drops and lands the piece; hint hides
 PASS  perfect drops build a combo
+PASS  rolls slide in from alternating sides (criss-cross stack)
+PASS  fever meter fills with the combo
 PASS  off-centre drop holds but breaks the combo
 PASS  a miss costs a life, not a piece
 PASS  back pauses the game
@@ -15,6 +18,7 @@ PASS  level target reached triggers win
 PASS  win saves 2 stars (one life lost), unlocks level 2, pays coins
 PASS  win screen announces the new roll
 PASS  level 2 flawless run earns 3 stars
+PASS  5 stars unlock the Matcha theme; win streak pays a bonus
 PASS  level 3 flawless run earns 3 stars
 PASS  level 3 unlocks Tuna Nigiri and Endless mode
 PASS  three misses end the run
@@ -25,14 +29,20 @@ PASS  map marks 3 levels done and level 4 current
 PASS  endless unlocked on home
 PASS  endless stacks without a target
 PASS  endless records best height
+PASS  missions: 3 daily missions track play, XP raises the chef rank, a loss resets the streak
+PASS  a finished mission shows a badge and pays its reward once
 PASS  daily gift pays day-1 reward and starts a streak
 PASS  daily gift cannot be claimed twice
 PASS  settings toggle persists
-PASS  shop: 14 cards, buying Unagi spends 150 coins
+PASS  shop: 24 cards, buying Unagi spends 150 coins
+PASS  themes: 5 themes, Matcha applies its colours, Sakura stays locked at 8 stars
 PASS  back from collection returns home
-PASS  progress survives a restart
+PASS  Play starts the current level and hides the navigation bar
+PASS  quit returns to the journey map
+PASS  progress and theme survive a restart
+PASS  Material You palette from Android becomes a selectable theme
 PASS  screenshot run: level 9 cleared with 3 stars
 PASS  hero render produced
 PASS  no console errors, page errors or failed requests
 
-36/36 checks passed
+46/46 checks passed

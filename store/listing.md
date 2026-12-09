@@ -8,13 +8,16 @@
 
 Sushi slides in. You tap. It drops. How high can you stack?
 
-Sushi Stack is a one-tap 3D tower game that takes seconds to learn and is very hard to put down. Line each roll up with the one below, land PERFECT drops to build combos, and watch your tower climb from the sushi bar into the night sky.
+Sushi Stack is a one-tap 3D tower game that takes seconds to learn and is very hard to put down. Rolls slide in from both sides of the tower. Line each one up with the roll below, land PERFECT drops to build combos, hit FEVER for double coins, and watch your tower climb from the sushi bar to the stars.
 
 FEATURES
 • One-tap gameplay: easy to pick up, tricky to master
-• 30 levels across 5 worlds: Sushi Bar, Bamboo Garden, Sakura Park, Night Market and Neo Tokyo
+• 48 levels across 8 worlds: Sushi Bar, Bamboo Garden, Sakura Park, Koi Pond, Snowy Fuji, Night Market, Neo Tokyo and Starlight
 • Endless mode: chase your personal best height
-• 14 sushi rolls to collect, from Tekka Maki to the Golden Maki
+• 24 sushi rolls to collect, from Tekka Maki to the Caviar Gunkan
+• Daily missions, a bonus chest and a chef rank to climb from Dishwasher to Sushi Legend
+• Win streaks that boost your rewards
+• 5 colour themes to unlock, plus Material You colours that match your wallpaper
 • PERFECT combos, lucky golden pieces and bonus lives
 • Earn up to 3 stars on every level
 • Daily gifts with a 7-day streak
@@ -40,3 +43,4 @@ Slide. Tap. Stack. Repeat.
 - `icon-512.png`: app icon (512×512)
 - `feature-1024x500.png`: feature graphic
 - `screenshots/`: eight 1080×1920 phone screenshots
+- `extra/`: more 1080×1920 captures (other worlds, themes, dark home) to swap in

@@ -70,6 +70,11 @@ function mats() {
     })),
     tobiko: map(dotTex(PAL.rice, ['#f98a3c', '#fbb04e'], 260, 5)),
     sesame: map(dotTex(PAL.rice, ['#57443a', '#e8c88f'], 110, 5)),
+    ika: map(stripeTex('#fdfaf4', '#e9e1d4', { width: 4, gap: 22, angle: 0.8 })),
+    tako: map(stripeTex('#fbeef1', '#c9668e', { width: 16, gap: 128, angle: Math.PI / 2 })),
+    saba: map(stripeTex('#9db9cf', '#edf4f8', { width: 9, gap: 34, angle: 0.9 }), { roughness: 0.5 }),
+    wagyu: map(stripeTex('#dc5570', '#ffdfe2', { width: 5, gap: 20, angle: 0.7 })),
+    caviar: clay('#2b2b36', { roughness: 0.2 }),
     roe: clay(PAL.roe, { roughness: 0.25, emissive: '#c23a10', emissiveIntensity: 0.25 }),
     gold: clay(PAL.gold, { roughness: 0.35, metalness: 0.25, emissive: '#b9820a', emissiveIntensity: 0.4 }),
   };
@@ -122,6 +127,14 @@ function geos() {
   G.band = new RoundedBoxGeometry(0.34, 0.74, 1.0, 3, 0.06);
   G.pearl = new THREE.SphereGeometry(0.115, 14, 10);
   G.chunk = new THREE.SphereGeometry(0.2, 14, 10);
+  G.riceBox = new RoundedBoxGeometry(1.56, 0.46, 0.9, 3, 0.07);
+  G.leaf = new RoundedBoxGeometry(1.62, 0.06, 1.0, 2, 0.03);
+  G.flake = new THREE.OctahedronGeometry(0.07);
+  G.pouch = new RoundedBoxGeometry(1.3, 0.62, 0.86, 6, 0.28);
+  G.pouchRice = new RoundedBoxGeometry(0.95, 0.14, 0.55, 4, 0.07);
+  G.ball = new THREE.SphereGeometry(0.6, 28, 20);
+  G.cap = new THREE.SphereGeometry(0.615, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.4);
+  G.bit = new THREE.SphereGeometry(0.05, 8, 6);
   return G;
 }
 
@@ -157,12 +170,18 @@ function face(g, { y, depth, dark = true, spread = 0.2, smile = true, smileZ }) 
 const flat = (z) => () => z;
 const round = (rx, rz) => (x) => rz * Math.sqrt(Math.max(0, 1 - (x / rx) * (x / rx)));
 
-function nigiri({ top, band, tail, flatTop }) {
+function flakes(g, y) {
+  for (const [x, z] of [[0.18, 0.05], [-0.2, -0.1]]) { const f = mesh(geos().flake, mats().gold, x, y, z); f.rotation.set(0.5, x * 9, 0.3); g.add(f); }
+}
+
+function nigiri({ top, band, tail, flatTop, leaf, boxy, flake }) {
   const q = geos();
   const g = new THREE.Group();
-  g.add(mesh(q.rice, clay(PAL.rice), 0, 0.26, 0));
+  g.add(boxy ? mesh(q.riceBox, clay(PAL.rice), 0, 0.23, 0) : mesh(q.rice, clay(PAL.rice), 0, 0.26, 0));
+  if (leaf) g.add(mesh(q.leaf, clay('#7cc86a'), 0, 0.47, 0));
   g.add(mesh(flatTop ? q.slab : drape(), top, 0, 0.56, 0));
   if (band) g.add(mesh(q.band, clay(PAL.nori), 0, 0.37, 0));
+  if (flake) flakes(g, 0.72);
   if (tail) {
     for (const z of [-0.16, 0.16]) {
       const t = mesh(q.chunk, clay('#f47a68'), 1.0, 0.5, z);
@@ -171,8 +190,34 @@ function nigiri({ top, band, tail, flatTop }) {
       g.add(t);
     }
   }
-  face(g, { y: 0.25, depth: flat(0.43), spread: band ? 0.36 : 0.2, smileZ: band ? 0.5 : undefined, dark: true });
+  face(g, { y: 0.25, depth: flat(boxy ? 0.45 : 0.43), spread: band ? 0.36 : 0.2, smileZ: band ? 0.5 : undefined, dark: true });
   if (band) g.children[g.children.length - 1].material = clay(PAL.cream);
+  return g;
+}
+
+function inari() {
+  const q = geos();
+  const g = new THREE.Group();
+  g.add(mesh(q.pouch, clay('#e0a455'), 0, 0.31, 0));
+  g.add(mesh(q.pouchRice, clay(PAL.rice), 0, 0.62, 0));
+  for (const [x, z] of [[-0.2, 0.05], [0.05, -0.08], [0.25, 0.06]]) g.add(mesh(q.bit, clay(PAL.ink), x, 0.69, z));
+  face(g, { y: 0.29, depth: flat(0.43), dark: true });
+  return g;
+}
+
+function temari(top) {
+  const q = geos();
+  const g = new THREE.Group();
+  const ball = mesh(q.ball, clay(PAL.rice), 0, 0.35, 0);
+  ball.scale.y = 0.585;
+  g.add(ball);
+  const cap = mesh(q.cap, top, 0, 0.35, 0);
+  cap.scale.y = 0.6;
+  g.add(cap);
+  const dot = mesh(q.pearl, clay(PAL.avocado), 0, 0.7, 0);
+  dot.scale.set(1.2, 0.45, 1.2);
+  g.add(dot);
+  face(g, { y: 0.27, depth: round(0.59, 0.59), dark: true });
   return g;
 }
 
@@ -195,7 +240,7 @@ function maki({ r, fill, wrap, dark = false }) {
   return g;
 }
 
-function insideOut({ r, wrap, fill, top }) {
+function insideOut({ r, wrap, fill, top, tempura }) {
   const g = new THREE.Group();
   g.add(mesh(roundCyl(r, 0.62, 0.1), wrap));
   if (top) {
@@ -204,6 +249,12 @@ function insideOut({ r, wrap, fill, top }) {
   } else {
     g.add(mesh(roundCyl(+(r * 0.6).toFixed(3), 0.05, 0.02), clay(PAL.nori), 0, 0.59, 0));
     fillings(g, r * 0.62, 0.6, fill);
+  }
+  if (tempura) {
+    const t = mesh(geos().chunk, clay('#f47a68'), 0.12, 0.72, -0.12);
+    t.scale.set(1.3, 0.45, 0.8);
+    t.rotation.z = 0.35;
+    g.add(t);
   }
   face(g, { y: 0.29, depth: round(r, r), dark: true });
   return g;
@@ -215,39 +266,55 @@ function gunkan(kind) {
   const body = mesh(roundCyl(0.6, 0.52, 0.09), clay(PAL.nori));
   body.scale.set(1.2, 1, 0.85);
   g.add(body);
-  if (kind === 'uni') {
+  let a = 3;
+  const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  if (kind === 'uni' || kind === 'negitoro') {
     for (let i = 0; i < 4; i++) {
-      const l = mesh(q.chunk, clay(PAL.uni), -0.39 + i * 0.26, 0.56, i % 2 ? 0.04 : -0.04);
+      const l = mesh(q.chunk, clay(kind === 'uni' ? PAL.uni : '#f79bab'), -0.39 + i * 0.26, 0.56, i % 2 ? 0.04 : -0.04);
       l.scale.set(0.7, 0.55, 1.9);
       g.add(l);
     }
+    if (kind === 'negitoro') for (let i = 0; i < 7; i++) g.add(mesh(q.bit, clay('#7cc86a'), (rnd() - 0.5) * 0.8, 0.68, (rnd() - 0.5) * 0.4));
   } else {
-    let a = 3;
-    const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+    const mat = kind === 'caviar' ? mats().caviar : mats().roe;
     for (let i = 0; i < 20; i++) {
       const ang = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.46;
-      g.add(mesh(q.pearl, mats().roe, Math.cos(ang) * d * 1.2, 0.53 + rnd() * 0.05, Math.sin(ang) * d * 0.85));
+      g.add(mesh(q.pearl, mat, Math.cos(ang) * d * 1.2, 0.53 + rnd() * 0.05, Math.sin(ang) * d * 0.85));
     }
+    if (kind === 'caviar') flakes(g, 0.72);
   }
   face(g, { y: 0.25, depth: round(0.72, 0.51), dark: false });
   return g;
 }
 
+// hw / hd: half extents along the piece's long and short side. Round pieces turn to face the camera.
+const NIGIRI = { hw: 0.78, hd: 0.45 }, GUNKAN = { hw: 0.72, hd: 0.51, h: 0.66 };
+const roll = (r) => ({ hw: r, hd: r, round: true });
 export const PIECES = [
-  { id: 'tekka', name: 'Tekka Maki', desc: 'Classic tuna roll', hw: 0.62, h: 0.66, unlock: 1, build: () => maki({ r: 0.62, fill: [PAL.tuna] }) },
-  { id: 'sake', name: 'Salmon Nigiri', desc: 'Buttery salmon on rice', hw: 0.78, h: 0.67, unlock: 1, build: () => nigiri({ top: mats().salmon }) },
-  { id: 'kappa', name: 'Kappa Maki', desc: 'Crunchy cucumber roll', hw: 0.54, h: 0.66, unlock: 2, build: () => maki({ r: 0.54, fill: [PAL.cucumber] }) },
-  { id: 'maguro', name: 'Tuna Nigiri', desc: 'Deep red maguro', hw: 0.78, h: 0.67, unlock: 4, build: () => nigiri({ top: mats().tuna }) },
-  { id: 'tamago', name: 'Tamago Nigiri', desc: 'Sweet omelette with nori', hw: 0.78, h: 0.7, unlock: 7, build: () => nigiri({ top: mats().tamago, band: true, flatTop: true }) },
-  { id: 'ebi', name: 'Ebi Nigiri', desc: 'Shrimp with a tail', hw: 0.78, h: 0.67, unlock: 10, build: () => nigiri({ top: mats().ebi, tail: true }) },
-  { id: 'california', name: 'California Roll', desc: 'Inside-out with tobiko', hw: 0.7, h: 0.66, unlock: 13, build: () => insideOut({ r: 0.7, wrap: mats().tobiko, fill: [PAL.crab, PAL.avocado, PAL.tamago] }) },
-  { id: 'ikura', name: 'Ikura Gunkan', desc: 'Battleship of salmon roe', hw: 0.72, h: 0.66, unlock: 16, build: () => gunkan('ikura') },
-  { id: 'dragon', name: 'Dragon Roll', desc: 'Avocado scales on top', hw: 0.72, h: 0.72, unlock: 20, build: () => insideOut({ r: 0.72, wrap: mats().sesame, top: mats().avocado }) },
-  { id: 'futo', name: 'Futomaki', desc: 'The big festival roll', hw: 0.86, h: 0.66, unlock: 25, build: () => maki({ r: 0.86, fill: [PAL.tamago, PAL.cucumber, '#ffa9bd', PAL.salmon, '#b98a62'] }) },
-  { id: 'unagi', name: 'Unagi Nigiri', desc: 'Glazed eel · +1 coin each', hw: 0.78, h: 0.7, price: 150, bonus: 1, build: () => nigiri({ top: mats().unagi, band: true, flatTop: true }) },
-  { id: 'uni', name: 'Uni Gunkan', desc: 'Sea urchin · +1 coin each', hw: 0.72, h: 0.66, price: 300, bonus: 1, build: () => gunkan('uni') },
-  { id: 'rainbow', name: 'Rainbow Roll', desc: 'Every fish at once · +2 coins', hw: 0.72, h: 0.72, price: 500, bonus: 2, build: () => insideOut({ r: 0.72, wrap: mats().sesame, top: mats().rainbow }) },
-  { id: 'gold', name: 'Golden Maki', desc: 'Pure luxury · +3 coins', hw: 0.62, h: 0.66, price: 800, bonus: 3, build: () => maki({ r: 0.62, wrap: mats().gold, fill: ['#fff3bf'], dark: true }) },
+  { id: 'tekka', name: 'Tekka Maki', desc: 'Classic tuna roll', ...roll(0.62), h: 0.66, unlock: 1, build: () => maki({ r: 0.62, fill: [PAL.tuna] }) },
+  { id: 'sake', name: 'Salmon Nigiri', desc: 'Buttery salmon on rice', ...NIGIRI, h: 0.67, unlock: 1, build: () => nigiri({ top: mats().salmon }) },
+  { id: 'kappa', name: 'Kappa Maki', desc: 'Crunchy cucumber roll', ...roll(0.54), h: 0.66, unlock: 2, build: () => maki({ r: 0.54, fill: [PAL.cucumber] }) },
+  { id: 'maguro', name: 'Tuna Nigiri', desc: 'Deep red maguro', ...NIGIRI, h: 0.67, unlock: 4, build: () => nigiri({ top: mats().tuna }) },
+  { id: 'tamago', name: 'Tamago Nigiri', desc: 'Sweet omelette with nori', ...NIGIRI, h: 0.7, unlock: 6, build: () => nigiri({ top: mats().tamago, band: true, flatTop: true }) },
+  { id: 'ebi', name: 'Ebi Nigiri', desc: 'Shrimp with a tail', ...NIGIRI, h: 0.67, unlock: 9, build: () => nigiri({ top: mats().ebi, tail: true }) },
+  { id: 'inari', name: 'Inari', desc: 'Sweet tofu pouch', hw: 0.65, hd: 0.43, h: 0.69, unlock: 12, build: () => inari() },
+  { id: 'california', name: 'California Roll', desc: 'Inside-out with tobiko', ...roll(0.7), h: 0.66, unlock: 15, build: () => insideOut({ r: 0.7, wrap: mats().tobiko, fill: [PAL.crab, PAL.avocado, PAL.tamago] }) },
+  { id: 'ikura', name: 'Ikura Gunkan', desc: 'Battleship of salmon roe', ...GUNKAN, unlock: 18, build: () => gunkan('ikura') },
+  { id: 'ika', name: 'Ika Nigiri', desc: 'Squid on a shiso leaf', ...NIGIRI, h: 0.67, unlock: 21, build: () => nigiri({ top: mats().ika, leaf: true }) },
+  { id: 'temari', name: 'Temari', desc: 'Little sushi ball', ...roll(0.52), h: 0.7, unlock: 24, build: () => temari(mats().salmon) },
+  { id: 'dragon', name: 'Dragon Roll', desc: 'Avocado scales on top', ...roll(0.72), h: 0.72, unlock: 27, build: () => insideOut({ r: 0.72, wrap: mats().sesame, top: mats().avocado }) },
+  { id: 'oshi', name: 'Saba Oshi', desc: 'Pressed mackerel block', ...NIGIRI, h: 0.69, unlock: 30, build: () => nigiri({ top: mats().saba, flatTop: true, boxy: true }) },
+  { id: 'negitoro', name: 'Negitoro Gunkan', desc: 'Minced tuna and scallion', ...GUNKAN, unlock: 33, build: () => gunkan('negitoro') },
+  { id: 'philly', name: 'Philly Roll', desc: 'Wrapped in salmon', ...roll(0.7), h: 0.66, unlock: 37, build: () => insideOut({ r: 0.7, wrap: mats().salmon, fill: ['#fffbe8', PAL.cucumber] }) },
+  { id: 'futo', name: 'Futomaki', desc: 'The big festival roll', ...roll(0.86), h: 0.66, unlock: 41, build: () => maki({ r: 0.86, fill: [PAL.tamago, PAL.cucumber, '#ffa9bd', PAL.salmon, '#b98a62'] }) },
+  { id: 'tempura', name: 'Tempura Roll', desc: 'Crispy shrimp inside', ...roll(0.74), h: 0.72, unlock: 45, build: () => insideOut({ r: 0.74, wrap: mats().sesame, fill: ['#eebf62', PAL.avocado], tempura: true }) },
+  { id: 'unagi', name: 'Unagi Nigiri', desc: 'Glazed eel · +1 coin each', ...NIGIRI, h: 0.7, price: 150, bonus: 1, build: () => nigiri({ top: mats().unagi, band: true, flatTop: true }) },
+  { id: 'uni', name: 'Uni Gunkan', desc: 'Sea urchin · +1 coin each', ...GUNKAN, price: 300, bonus: 1, build: () => gunkan('uni') },
+  { id: 'tako', name: 'Tako Nigiri', desc: 'Octopus · +1 coin each', ...NIGIRI, h: 0.7, price: 400, bonus: 1, build: () => nigiri({ top: mats().tako, band: true, flatTop: true }) },
+  { id: 'rainbow', name: 'Rainbow Roll', desc: 'Every fish at once · +2 coins', ...roll(0.72), h: 0.72, price: 500, bonus: 2, build: () => insideOut({ r: 0.72, wrap: mats().sesame, top: mats().rainbow }) },
+  { id: 'wagyu', name: 'Wagyu Nigiri', desc: 'Marbled beef, gold leaf · +2 coins', ...NIGIRI, h: 0.69, price: 650, bonus: 2, build: () => nigiri({ top: mats().wagyu, flake: true }) },
+  { id: 'gold', name: 'Golden Maki', desc: 'Pure luxury · +3 coins', ...roll(0.62), h: 0.66, price: 800, bonus: 3, build: () => maki({ r: 0.62, wrap: mats().gold, fill: ['#fff3bf'], dark: true }) },
+  { id: 'caviar', name: 'Caviar Gunkan', desc: 'Black pearls, gold leaf · +4 coins', ...GUNKAN, price: 1000, bonus: 4, build: () => gunkan('caviar') },
 ];
 
 const protos = {};

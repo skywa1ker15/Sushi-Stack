@@ -11,6 +11,10 @@ const defaults = () => ({
   settings: { sfx: true, music: true, haptics: true },
   tutorialDone: false,
   stats: { pieces: 0, perfects: 0 },
+  theme: 'peach',
+  xp: 0,
+  streak: 0,
+  missions: null,
 });
 
 function load() {
@@ -28,6 +32,9 @@ function load() {
       daily: { ...d.daily, ...(s.daily || {}) },
       settings: { ...d.settings, ...(s.settings || {}) },
       stats: { ...d.stats, ...(s.stats || {}) },
+      xp: Number.isFinite(s.xp) ? s.xp : 0,
+      streak: Number.isFinite(s.streak) ? s.streak : 0,
+      missions: s.missions && typeof s.missions === 'object' ? s.missions : null,
     };
   } catch (e) {
     return d;

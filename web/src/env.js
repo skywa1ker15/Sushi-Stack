@@ -5,6 +5,7 @@ import { clay, roundCyl } from './models.js';
 
 const sphere = new THREE.SphereGeometry(1, 18, 12);
 const box = new THREE.BoxGeometry(1, 1, 1);
+const cone = new THREE.ConeGeometry(1, 1, 24);
 
 function add(g, geo, mat, x, y, z, sx = 1, sy = sx, sz = sx) {
   const m = new THREE.Mesh(geo, mat);
@@ -34,6 +35,23 @@ function tree(g, x, z, h, leaf, leaf2) {
 
 function wasabi(g, x, z) {
   [0.34, 0.26, 0.17, 0.09].forEach((r, i) => add(g, sphere, clay('#a8cf62'), x + (i % 2 ? 0.03 : -0.02), -0.2 + i * 0.17, z, r, r * 0.6, r));
+}
+
+function pine(g, x, z, s) {
+  add(g, roundCyl(0.2, 1, 0.05), clay('#8a6a52'), x, -0.3, z, s, 1.2 * s, s);
+  [[1.5, 1.6, 1.3], [1.2, 1.4, 2.3], [0.85, 1.2, 3.2]].forEach(([r, h, y]) => {
+    add(g, cone, clay('#6fb890'), x, (y + 0.3) * s - 0.3, z, r * s, h * s, r * s);
+    add(g, cone, clay('#ffffff'), x, (y + 0.3 + h * 0.32) * s - 0.3, z, r * 0.5 * s, h * 0.38 * s, r * 0.5 * s);
+  });
+}
+
+function stoneLantern(g, x, z) {
+  const st = clay('#b9b6b0');
+  add(g, roundCyl(0.45, 0.25, 0.08), st, x, -0.3, z);
+  add(g, roundCyl(0.16, 1.3, 0.05), st, x, -0.1, z);
+  add(g, new RoundedBoxGeometry(0.7, 0.55, 0.7, 2, 0.1), st, x, 1.45, z);
+  add(g, box, glow('#ffd98a', 0.9), x, 1.45, z, 0.72, 0.28, 0.3);
+  add(g, cone, st, x, 2.0, z, 0.7, 0.55, 0.7);
 }
 
 function windowTex() {
@@ -98,6 +116,45 @@ const WORLD_ENV = [
       for (const [x, z] of [[-3.3, 1.4], [3.4, 1.1], [-4.4, 0.2], [4.6, -0.6]]) add(g, sphere, clay('#ffb7cf'), x, -0.3, z, 0.55, 0.4, 0.55);
     },
   },
+  { // Koi Pond
+    ground: '#8fd3ea', tray: '#f2c38a', cloud: '#ffffff', orb: '#fff3a8', hemi: [0xffffff, 0xc4ecf8, 1.8], sun: [0xfffbea, 1.85],
+    build(g) {
+      add(g, roundCyl(2.95, 0.3, 0.1), clay('#c9c5bc'), 0, -0.44, 0);
+      for (const [x, z, s] of [[-3.6, 1.6, 0.7], [3.8, 1.2, 0.85], [-4.6, -1.6, 0.6], [4.8, -2.4, 0.75], [1.6, -5, 0.9], [-2.2, -6, 0.7]]) {
+        add(g, roundCyl(1, 0.06, 0.03), clay('#7cc86a'), x, -0.3, z, s, 1, s);
+        add(g, sphere, clay('#ffb7cf'), x + 0.2 * s, -0.12, z, 0.28 * s, 0.2 * s, 0.28 * s);
+        add(g, sphere, clay('#ffe27a'), x + 0.2 * s, -0.02, z, 0.1 * s);
+      }
+      for (const [x, z, r, c] of [[-2.6, 3, 0.5, '#ff8a4a'], [2.4, 3.4, -0.7, '#ffffff'], [5.2, 0.2, 1.2, '#ff8a4a'], [-5, -3.6, 0.3, '#ffd257']]) {
+        const k = add(g, sphere, clay(c), x, -0.28, z, 0.5, 0.1, 0.2);
+        k.rotation.y = r;
+        add(g, sphere, clay('#ff8a4a'), x + Math.cos(r) * 0.2, -0.26, z - Math.sin(r) * 0.2, 0.14, 0.07, 0.12);
+      }
+      stoneLantern(g, -4.6, -4.5);
+      stoneLantern(g, 4.6, -5);
+      const red = clay('#ef5d5d');
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(5.4, 0.4, 10, 36, Math.PI), red);
+      arch.position.set(0, -2.6, -11);
+      arch.scale.set(1, 0.72, 1.6);
+      g.add(arch);
+      for (let i = -3; i <= 3; i++) add(g, roundCyl(0.12, 1, 0.04), red, i * 1.5, 0.2 + Math.cos((i / 3.4) * Math.PI / 2) * 1.2, -10.2, 1, 1.2, 1);
+      for (const [x, z] of [[-6.4, -8], [6.2, -8.5], [-7.4, -3]]) for (let i = 0; i < 3; i++) add(g, roundCyl(0.07, 1, 0.03), clay('#8fcf6e'), x + i * 0.3, -0.3, z + (i % 2) * 0.2, 1, 2 + i * 0.6, 1);
+    },
+  },
+  { // Snowy Fuji
+    ground: '#f6faff', tray: '#8ab4e8', cloud: '#ffffff', orb: '#fff6c8', hemi: [0xffffff, 0xdce8ff, 1.85], sun: [0xffffff, 1.8],
+    build(g) {
+      add(g, cone, clay('#8fa8dc'), 0, 8.7, -30, 17, 18, 17);
+      add(g, cone, clay('#ffffff'), 0, 14.6, -30, 6.3, 6.4, 6.3);
+      pine(g, -4.6, -4, 1.1); pine(g, 4.8, -4.6, 1.3); pine(g, -7, -9, 1.7); pine(g, 7.2, -9.5, 1.5); pine(g, -2.6, -12, 1.4); pine(g, 3, -13, 1.6);
+      const snow = clay('#ffffff');
+      [[0, 0.75], [0.95, 0.55], [1.7, 0.4]].forEach(([y, r]) => add(g, sphere, snow, -3.5, y + 0.2, 1.3, r));
+      add(g, cone, clay('#ff9a4a'), -3.5, 1.9, 1.75, 0.09, 0.4, 0.09).rotation.x = Math.PI / 2;
+      for (const dx of [-0.14, 0.14]) add(g, sphere, clay('#4a332b'), -3.5 + dx, 2.02, 1.66, 0.05);
+      add(g, roundCyl(0.3, 0.3, 0.06), clay('#ef5d5d'), -3.5, 2.22, 1.3);
+      for (const [x, z, s] of [[3.6, 1.4, 0.9], [4.6, 0.2, 0.6], [-5, -1, 1.1], [5.6, -2.4, 1.3]]) add(g, sphere, snow, x, -0.3, z, s, s * 0.5, s);
+    },
+  },
   { // Night Market
     ground: '#5d4a8a', tray: '#f2a65a', cloud: '#b9a8e8', orb: '#fff6d8', night: true, hemi: [0xd9dcff, 0x6a5a9a, 1.7], sun: [0xe6e4ff, 1.7],
     build(g) {
@@ -133,20 +190,56 @@ const WORLD_ENV = [
       add(g, new RoundedBoxGeometry(2.2, 0.7, 0.2, 2, 0.1), glow('#6ef3ff', 1.1), 4.8, 12, -3.2);
     },
   },
+  { // Starlight
+    ground: '#7a6ab0', tray: '#ffd257', cloud: '#6a5ac8', orb: '#7ad0ff', night: true, hemi: [0xe4e0ff, 0x5a4aa8, 1.75], sun: [0xf0ecff, 1.75],
+    build(g) {
+      for (const [x, z, r] of [[-3.6, 1.6, 0.8], [3.8, 0.6, 1.1], [-5.2, -3, 1.4], [4.6, -5.4, 0.9], [0.6, -7, 1.6], [-2.4, 3.2, 0.5]]) add(g, roundCyl(1, 0.05, 0.02), clay('#6656a0'), x, -0.31, z, r, 1, r);
+      // rocket
+      const rx = 4.4, rz = -4.5;
+      add(g, roundCyl(0.7, 3.2, 0.2), clay('#fff5e6'), rx, 0.5, rz);
+      add(g, cone, clay('#ff7a8a'), rx, 4.4, rz, 0.7, 1.5, 0.7);
+      add(g, sphere, glow('#7ad0ff', 0.6), rx, 2.6, rz + 0.66, 0.28, 0.28, 0.1);
+      for (const a of [0, 2.1, 4.2]) add(g, box, clay('#ff7a8a'), rx + Math.cos(a) * 0.8, 0.5, rz + Math.sin(a) * 0.8, 0.5, 1.3, 0.2).rotation.y = -a;
+      add(g, cone, glow('#ffd257', 1), rx, -0.05, rz, 0.4, 0.9, 0.4).rotation.x = Math.PI;
+      // planets on the way up
+      [[-5, 9, -10, 1.6, '#ffb45e', true], [5.2, 20, -12, 1.2, '#ff9ac0', false], [-4.4, 31, -11, 2, '#8ae0c8', true], [4.6, 44, -13, 1.5, '#c9a0ff', false], [-5, 56, -12, 1.8, '#ffd257', true]].forEach(([x, y, z, r, c, ringed]) => {
+        add(g, sphere, clay(c), x, y, z, r);
+        if (ringed) { const t = new THREE.Mesh(new THREE.TorusGeometry(r * 1.6, r * 0.12, 8, 40), clay('#fff5e6')); t.position.set(x, y, z); t.rotation.set(1.25, 0.3, 0); g.add(t); }
+      });
+    },
+    floaters(g) {
+      return [0, 1].map((i) => {
+        const f = new THREE.Group();
+        add(f, sphere, clay('#c8d0e8'), 0, 0, 0, 0.9, 0.22, 0.9);
+        add(f, sphere, glow('#8af4ff', 0.7), 0, 0.2, 0, 0.42, 0.36, 0.42);
+        f.userData = { x: i ? 4.8 : -4.6, z: -6 - i * 3, speed: 0.45 + i * 0.2, phase: i * 13 };
+        g.add(f);
+        return f;
+      });
+    },
+  },
 ];
+
+// Props are laid out for a viewer on the +Z axis; the frame is turned so that viewer is the corner camera.
+export const FRAME_YAW = Math.PI / 4;
+const SQUEEZE = 0.74; // pulls side props inward so they stay on screen in portrait
 
 export function buildEnv(w) {
   const def = WORLD_ENV[w] || WORLD_ENV[0];
-  const group = new THREE.Group();
+  const root = new THREE.Group();
 
-  const ground = add(group, new THREE.CylinderGeometry(22, 22, 0.6, 56), clay(def.ground), 0, -0.6, 0);
+  const ground = add(root, new THREE.CylinderGeometry(26, 26, 0.6, 56), clay(def.ground), 0, -0.6, 0);
   ground.receiveShadow = true;
-  const tray = add(group, new RoundedBoxGeometry(4.7, 0.3, 2.9, 4, 0.14), clay(def.tray), 0, -0.15, 0);
+  const tray = add(root, new RoundedBoxGeometry(3.9, 0.3, 3.9, 4, 0.14), clay(def.tray), 0, -0.15, 0);
   tray.receiveShadow = true;
   tray.castShadow = true;
-  add(group, new RoundedBoxGeometry(4.3, 0.06, 2.5, 2, 0.03), clay('#fff5e6'), 0, -0.028, 0).receiveShadow = true;
+  add(root, new RoundedBoxGeometry(3.5, 0.06, 3.5, 2, 0.03), clay('#fff5e6'), 0, -0.028, 0).receiveShadow = true;
 
+  const group = new THREE.Group();
+  group.rotation.y = FRAME_YAW;
+  root.add(group);
   def.build(group);
+  for (const c of group.children) c.position.x *= SQUEEZE;
 
   // Sky layer: clouds and an orb (sun or moon) that keep the camera company on the way up.
   const clouds = [];
@@ -165,7 +258,7 @@ export function buildEnv(w) {
   const floaters = def.floaters ? def.floaters(group) : [];
 
   return {
-    group,
+    group: root,
     hemi: def.hemi,
     sun: def.sun,
     update(time, camX, camY) {
@@ -175,16 +268,17 @@ export function buildEnv(w) {
         while (y < camY - 20) y += 40;
         while (y > camY + 20) y -= 40;
         u.y = y;
-        c.position.set(u.x + Math.sin(time * u.drift + u.y) * 0.8 + camX * 0.6, y, u.z);
+        c.position.set(u.x * SQUEEZE + Math.sin(time * u.drift + u.y) * 0.6 + camX * 0.6, y, u.z);
         c.visible = y > 7;
       }
       for (const f of floaters) {
         const u = f.userData;
         let y = ((time * u.speed + u.phase) % 36) - 18 + camY;
-        f.position.set(u.x + Math.sin(time * 0.6 + u.phase) * 0.5 + camX * 0.6, y, u.z);
+        f.position.set(u.x * SQUEEZE + Math.sin(time * 0.6 + u.phase) * 0.4 + camX * 0.6, y, u.z);
         f.visible = y > 8;
       }
-      orb.position.set(5.5 + camX * 0.9, camY * 0.9 + 11, -26);
+      // sits low on the horizon and climbs with the tower, like a slow sunrise
+      orb.position.set(3.6 + camX * 0.9, camY * 0.92 - 2.9, -26);
     },
   };
 }

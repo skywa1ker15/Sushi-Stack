@@ -2,6 +2,7 @@ package com.skywa1ker15.sushistack;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -84,6 +85,80 @@ public class MainActivity extends Activity {
 
         web.loadUrl(START);
         hideSystemBars();
+    }
+
+    /**
+     * Android 12+: hands the wallpaper-based Material You palette to the game as Material 3 colour roles,
+     * so players can pick a theme that matches the rest of their phone.
+     */
+    private void pushTheme() {
+        if (Build.VERSION.SDK_INT < 31 || web == null) {
+            return;
+        }
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        StringBuilder js = new StringBuilder("window.onAndroidTheme&&window.onAndroidTheme({dark:").append(dark);
+        if (dark) {
+            role(js, "primary", android.R.color.system_accent1_200);
+            role(js, "on-primary", android.R.color.system_accent1_800);
+            role(js, "primary-container", android.R.color.system_accent1_700);
+            role(js, "on-primary-container", android.R.color.system_accent1_100);
+            role(js, "secondary-container", android.R.color.system_accent2_700);
+            role(js, "on-secondary-container", android.R.color.system_accent2_100);
+            role(js, "tertiary", android.R.color.system_accent3_200);
+            role(js, "tertiary-container", android.R.color.system_accent3_700);
+            role(js, "on-tertiary-container", android.R.color.system_accent3_100);
+            role(js, "surface", android.R.color.system_neutral1_900);
+            blend(js, "surface-container", android.R.color.system_neutral1_900, android.R.color.system_neutral1_800);
+            role(js, "surface-container-high", android.R.color.system_neutral1_800);
+            blend(js, "surface-container-highest", android.R.color.system_neutral1_800, android.R.color.system_neutral1_700);
+            role(js, "on-surface", android.R.color.system_neutral1_100);
+            role(js, "on-surface-variant", android.R.color.system_neutral2_200);
+            role(js, "outline", android.R.color.system_neutral2_400);
+            role(js, "outline-variant", android.R.color.system_neutral2_700);
+        } else {
+            role(js, "primary", android.R.color.system_accent1_600);
+            role(js, "on-primary", android.R.color.system_accent1_0);
+            role(js, "primary-container", android.R.color.system_accent1_100);
+            role(js, "on-primary-container", android.R.color.system_accent1_900);
+            role(js, "secondary-container", android.R.color.system_accent2_100);
+            role(js, "on-secondary-container", android.R.color.system_accent2_900);
+            role(js, "tertiary", android.R.color.system_accent3_600);
+            role(js, "tertiary-container", android.R.color.system_accent3_100);
+            role(js, "on-tertiary-container", android.R.color.system_accent3_900);
+            role(js, "surface", android.R.color.system_neutral1_10);
+            role(js, "surface-container", android.R.color.system_neutral1_50);
+            blend(js, "surface-container-high", android.R.color.system_neutral1_50, android.R.color.system_neutral1_100);
+            role(js, "surface-container-highest", android.R.color.system_neutral1_100);
+            role(js, "on-surface", android.R.color.system_neutral1_900);
+            role(js, "on-surface-variant", android.R.color.system_neutral2_700);
+            role(js, "outline", android.R.color.system_neutral2_500);
+            role(js, "outline-variant", android.R.color.system_neutral2_200);
+        }
+        web.evaluateJavascript(js.append("})").toString(), null);
+    }
+
+    private void role(StringBuilder js, String name, int colorRes) {
+        append(js, name, getColor(colorRes));
+    }
+
+    private void blend(StringBuilder js, String name, int resA, int resB) {
+        int a = getColor(resA);
+        int b = getColor(resB);
+        int r = (((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)) / 2;
+        int g = (((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)) / 2;
+        int bl = ((a & 0xFF) + (b & 0xFF)) / 2;
+        append(js, name, (r << 16) | (g << 8) | bl);
+    }
+
+    private static void append(StringBuilder js, String name, int rgb) {
+        js.append(",'").append(name).append("':'").append(String.format(Locale.US, "#%06x", rgb & 0xFFFFFF)).append('\'');
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        pushTheme(); // light/dark switched while the game is open
     }
 
     private void pushInsets() {
@@ -194,6 +269,7 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             pushInsets();
+            pushTheme();
         }
 
         @Override

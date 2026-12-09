@@ -1,9 +1,12 @@
 # Sushi Stack
 
-A 3D tower-stacking game for Android. Sushi slides across the screen; tap to drop it and build the tallest tower you can.
+A 3D tower-stacking game for Android. Sushi slides in from alternating sides of a corner-on camera; tap to drop it and build the tallest criss-cross tower you can.
 
-- 30 levels across 5 worlds on a progression map, plus an Endless mode
-- 14 kawaii clay-style 3D sushi rolls with animated faces (10 unlocked by progress, 4 bought with coins)
+- 48 levels across 8 worlds on a progression map, plus an Endless mode
+- 24 kawaii clay-style 3D sushi rolls with animated faces (17 unlocked by progress, 7 bought with coins)
+- Material 3 Expressive UI (Android 16 style): navigation bar, wavy progress, shape-morphing buttons, bottom sheets
+- 5 colour themes unlocked with stars, plus a Material You theme from the phone's wallpaper colours (Android 12+)
+- Daily missions with a bonus chest, chef rank ladder (XP), win streaks, fever mode with double coins
 - A modelled 3D environment and its own music mood for each world
 - Perfect-drop combos, lucky golden pieces, life regeneration, 3-star ratings
 - Coins, daily gift streak, paid continue, roll shop
@@ -14,7 +17,7 @@ A 3D tower-stacking game for Android. Sushi slides across the screen; tap to dro
 
 | Path | What |
 | --- | --- |
-| `web/` | The game (three.js, plain JS/CSS). Entry: `web/src/main.js`; models in `models.js`, worlds in `env.js` |
+| `web/` | The game (three.js, plain JS/CSS). Entry: `web/src/main.js`; models in `models.js`, worlds in `env.js`, themes in `themes.js`, missions and rank in `meta.js` |
 | `android/` | Android wrapper: a full-screen WebView serving the bundled game from APK assets |
 | `tools/build.mjs` | Bundles `web/` into `android/app/src/main/assets/www` |
 | `tools/test.mjs` | End-to-end test in headless Chromium; also captures store screenshots and icons |
