@@ -219,13 +219,72 @@ const WORLD_ENV = [
       });
     },
   },
+  { // Ember Volcano
+    ground: '#5a2e36', tray: '#f28a3a', cloud: '#9a5a6a', orb: '#ffb24a', night: true, hemi: [0xffdcc8, 0x8a3a3a, 1.75], sun: [0xffe4d0, 1.75],
+    build(g) {
+      // the volcano, with a glowing crater and lava running down
+      const vx = -5.5, vz = -15;
+      add(g, cone, clay('#4a2a34'), vx, 3.2, vz, 6, 7, 6);
+      add(g, cone, clay('#6a3a40'), vx + 5.5, 1.7, vz - 2, 4, 4, 4);
+      add(g, sphere, glow('#ff8a2a', 1.4), vx, 6.5, vz, 1.5, 0.5, 1.5);
+      // lava pools and dark rocks around the board
+      for (const [x, z, r] of [[-4.2, 1.4, 1.1], [3.9, -0.6, 0.9], [4.8, -4.6, 1.5], [-1.2, -6.2, 1.2], [1.8, 3.2, 0.6]]) add(g, roundCyl(1, 0.05, 0.02), glow('#ff7a2a', 1.1), x, -0.31, z, r, 1, r * 0.8);
+      for (const [x, z, r] of [[-3, -1.6, 0.7], [3.2, -2.6, 0.9], [-5.2, -3.4, 1.1], [5.4, 1.2, 0.6], [2.2, -6.4, 1.2], [-2.4, 2.8, 0.45]]) add(g, sphere, clay('#3a242c'), x, -0.1, z, r, r * 0.7, r * 0.9);
+      // hot spring with stone rim and a torch on each side
+      add(g, roundCyl(1.3, 0.3, 0.12), clay('#6a5a62'), 3.4, -0.3, 1.6);
+      add(g, roundCyl(1.05, 0.32, 0.05), clay('#7ad8e0', { roughness: 0.2 }), 3.4, -0.3, 1.6);
+      for (const x of [-3.6, 3.6]) { pole(g, x, -1.2, 2.2, '#3a242c'); add(g, cone, glow('#ffb24a', 1.3), x, 2.3, -1.2, 0.26, 0.6, 0.26); }
+    },
+    floaters(g) {
+      return [0, 1, 2, 3, 4].map((i) => {
+        const f = new THREE.Group();
+        add(f, sphere, glow(i % 2 ? '#ffb24a' : '#ff6a2a', 1.4), 0, 0, 0, 0.14 + (i % 3) * 0.05);
+        f.userData = { x: -5 + i * 2.5, z: -3 - (i * 1.7) % 5, speed: 1.1 + i * 0.25, phase: i * 7.3 };
+        g.add(f);
+        return f;
+      });
+    },
+  },
+  { // Sky Palace
+    ground: '#fff3e2', tray: '#e8b84a', cloud: '#ffffff', orb: '#fff1a8', hemi: [0xffffff, 0xffe6c4, 1.8], sun: [0xfff6e0, 1.85],
+    build(g) {
+      // a sea of clouds for a floor
+      for (const [x, z, r] of [[-4, 1, 1.5], [4.2, 0.2, 1.7], [-5.6, -3, 2], [5.6, -4, 2.1], [0.6, -7.4, 2.6], [-2.6, -5.6, 1.6], [2.8, -6, 1.5], [-3, 3.2, 1], [3.2, 3, 0.9]]) add(g, sphere, clay('#ffffff'), x, -0.5, z, r, r * 0.55, r);
+      // golden pagoda
+      const px = -4.2, pz = -7;
+      [[2.6, 0, '#ffffff'], [2.1, 2.3, '#fff3e0'], [1.6, 4.4, '#ffffff']].forEach(([w, y, c], i) => {
+        add(g, new RoundedBoxGeometry(w, 1.5, w, 2, 0.12), clay(c), px, y + 0.5, pz);
+        const roof = add(g, cone, clay(i % 2 ? '#e8604a' : '#f28a3a'), px, y + 1.75, pz, w * 0.95, 0.9, w * 0.95);
+        roof.rotation.y = Math.PI / 4;
+        add(g, box, glow('#ffd98a', 0.8), px, y + 0.55, pz + w / 2, 0.5, 0.7, 0.06);
+      });
+      add(g, sphere, glow('#ffd257', 0.7), px, 7.4, pz, 0.3);
+      // rainbow bridge
+      ['#ff7a9a', '#ffd257', '#7be0a8', '#7cc4ff', '#c9a0ff'].forEach((c, i) => {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(5.2 - i * 0.34, 0.17, 8, 40, Math.PI), clay(c, { emissive: c, emissiveIntensity: 0.25 }));
+        t.position.set(3.4, -0.6, -9);
+        g.add(t);
+      });
+      // golden gate pillars
+      for (const x of [-5, 5]) { add(g, roundCyl(0.2, 2.6, 0.08), clay('#e8b84a', { metalness: 0.6, roughness: 0.35 }), x, -0.3, -4.6); add(g, sphere, glow('#fff1a8', 0.8), x, 2.6, -4.6, 0.3); }
+    },
+    floaters(g) {
+      return [0, 1, 2].map((i) => {
+        const f = new THREE.Group();
+        add(f, roundCyl(0.3, 0.5, 0.12), glow(['#ffb24a', '#ff7a9a', '#ffd257'][i], 0.9), 0, 0, 0);
+        f.userData = { x: [-4.8, 4.6, -3][i], z: -5 - i * 2.5, speed: 0.5 + i * 0.18, phase: i * 11 };
+        g.add(f);
+        return f;
+      });
+    },
+  },
 ];
 
 // Props are laid out for a viewer on the +Z axis; the frame is turned so that viewer is the corner camera.
 export const FRAME_YAW = Math.PI / 4;
 const SQUEEZE = 0.74; // pulls side props inward so they stay on screen in portrait
 
-export function buildEnv(w) {
+export function buildEnv(w, skin) {
   const def = WORLD_ENV[w] || WORLD_ENV[0];
   const root = new THREE.Group();
 
@@ -241,10 +300,12 @@ export function buildEnv(w) {
   const blob = add(root, new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }), 0, -0.29, 0);
   blob.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
-  const tray = add(root, new RoundedBoxGeometry(3.9, 0.3, 3.9, 4, 0.14), clay(def.tray), 0, -0.15, 0);
+  const styled = skin && skin.id !== 'classic';
+  const trayMat = clay(styled ? skin.tray : def.tray, styled ? { ...skin.mat, ...(skin.glow ? { emissive: skin.glow, emissiveIntensity: 0.9 } : {}) } : undefined);
+  const tray = add(root, new RoundedBoxGeometry(3.9, 0.3, 3.9, 4, 0.14), trayMat, 0, -0.15, 0);
   tray.receiveShadow = true;
   tray.castShadow = true;
-  add(root, new RoundedBoxGeometry(3.5, 0.06, 3.5, 2, 0.03), clay('#fff5e6'), 0, -0.028, 0).receiveShadow = true;
+  add(root, new RoundedBoxGeometry(3.5, 0.06, 3.5, 2, 0.03), clay(styled ? skin.top : '#fff5e6', styled && skin.mat ? { roughness: skin.mat.roughness } : undefined), 0, -0.028, 0).receiveShadow = true;
 
   const group = new THREE.Group();
   group.rotation.y = FRAME_YAW;

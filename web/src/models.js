@@ -168,9 +168,14 @@ function mats() {
     ika: map(stripeTex('#fdfaf4', '#e9e1d4', { width: 4, gap: 22, angle: 0.8 })),
     tako: map(stripeTex('#fbeef1', '#c9668e', { width: 16, gap: 128, angle: Math.PI / 2 })),
     saba: map(stripeTex('#9db9cf', '#edf4f8', { width: 9, gap: 34, angle: 0.9 }), { roughness: 0.35, clearcoat: 0.9, metalness: 0.15 }),
+    hotate: map(stripeTex('#fff3e2', '#f6dcc0', { width: 6, gap: 30, angle: 0.3 })),
+    otoro: map(stripeTex('#ffb3bd', '#fff0ee', { width: 6, gap: 18, angle: 0.75 })),
+    spicy: map(dotTex(PAL.rice, ['#e8452c', '#ff8a4a'], 200, 5)),
+    matcha: map(dotTex('#9cc46a', ['#7aa84c', '#c4e08a'], 160, 6), { roughness: 0.75, clearcoat: 0.1 }),
     wagyu: map(stripeTex('#dc5570', '#ffdfe2', { width: 5, gap: 20, angle: 0.7 })),
     caviar: jewel('#23232e', '#0a0a18'),
     roe: jewel(PAL.roe, '#c23a10'),
+    tobikoRoe: jewel('#ff9a2a', '#c85a00'),
     gold: new THREE.MeshStandardMaterial({ color: '#ffcf5a', roughness: 0.24, metalness: 1, emissive: '#b9820a', emissiveIntensity: 0.25, bumpMap: clayBump(), bumpScale: 0.4 }),
   };
   return M;
@@ -371,7 +376,7 @@ function gunkan(kind) {
     }
     if (kind === 'negitoro') for (let i = 0; i < 7; i++) g.add(mesh(q.bit, clay('#7cc86a'), (rnd() - 0.5) * 0.8, 0.68, (rnd() - 0.5) * 0.4));
   } else {
-    const mat = kind === 'caviar' ? mats().caviar : mats().roe;
+    const mat = kind === 'caviar' ? mats().caviar : kind === 'tobiko' ? mats().tobikoRoe : mats().roe;
     for (let i = 0; i < 20; i++) {
       const ang = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.46;
       g.add(mesh(q.pearl, mat, Math.cos(ang) * d * 1.2, 0.53 + rnd() * 0.05, Math.sin(ang) * d * 0.85));
@@ -403,10 +408,16 @@ export const PIECES = [
   { id: 'philly', name: 'Philly Roll', desc: 'Wrapped in salmon', ...roll(0.7), h: 0.66, unlock: 37, build: () => insideOut({ r: 0.7, wrap: mats().salmon, fill: ['#fffbe8', PAL.cucumber] }) },
   { id: 'futo', name: 'Futomaki', desc: 'The big festival roll', ...roll(0.86), h: 0.66, unlock: 41, build: () => maki({ r: 0.86, fill: [PAL.tamago, PAL.cucumber, '#ffa9bd', PAL.salmon, '#b98a62'] }) },
   { id: 'tempura', name: 'Tempura Roll', desc: 'Crispy shrimp inside', ...roll(0.74), h: 0.72, unlock: 45, build: () => insideOut({ r: 0.74, wrap: mats().sesame, fill: ['#eebf62', PAL.avocado], tempura: true }) },
+  { id: 'hotate', name: 'Hotate Nigiri', desc: 'Sweet scallop with nori', ...NIGIRI, h: 0.7, unlock: 49, build: () => nigiri({ top: mats().hotate, band: true, flatTop: true }) },
+  { id: 'spicy', name: 'Spicy Tuna Roll', desc: 'Chilli flakes all over', ...roll(0.7), h: 0.66, unlock: 52, build: () => insideOut({ r: 0.7, wrap: mats().spicy, fill: [PAL.tuna, PAL.cucumber] }) },
+  { id: 'tobiko', name: 'Tobiko Gunkan', desc: 'Popping flying-fish roe', ...GUNKAN, unlock: 55, build: () => gunkan('tobiko') },
+  { id: 'sakura', name: 'Sakura Temari', desc: 'A blossom-pink sushi ball', ...roll(0.52), h: 0.7, unlock: 58, build: () => temari(mats().otoro) },
   { id: 'unagi', name: 'Unagi Nigiri', desc: 'Glazed eel · +1 coin each', ...NIGIRI, h: 0.7, price: 150, bonus: 1, build: () => nigiri({ top: mats().unagi, band: true, flatTop: true }) },
   { id: 'uni', name: 'Uni Gunkan', desc: 'Sea urchin · +1 coin each', ...GUNKAN, price: 300, bonus: 1, build: () => gunkan('uni') },
   { id: 'tako', name: 'Tako Nigiri', desc: 'Octopus · +1 coin each', ...NIGIRI, h: 0.7, price: 400, bonus: 1, build: () => nigiri({ top: mats().tako, band: true, flatTop: true }) },
+  { id: 'otoro', name: 'Otoro Nigiri', desc: 'Melting fatty tuna · +1 coin each', ...NIGIRI, h: 0.67, price: 350, bonus: 1, build: () => nigiri({ top: mats().otoro }) },
   { id: 'rainbow', name: 'Rainbow Roll', desc: 'Every fish at once · +2 coins', ...roll(0.72), h: 0.72, price: 500, bonus: 2, build: () => insideOut({ r: 0.72, wrap: mats().sesame, top: mats().rainbow }) },
+  { id: 'matcha', name: 'Matcha Maki', desc: 'Green tea soy wrap · +2 coins', ...roll(0.62), h: 0.66, price: 550, bonus: 2, build: () => maki({ r: 0.62, wrap: mats().matcha, fill: ['#fff3bf', PAL.avocado], dark: true }) },
   { id: 'wagyu', name: 'Wagyu Nigiri', desc: 'Marbled beef, gold leaf · +2 coins', ...NIGIRI, h: 0.69, price: 650, bonus: 2, build: () => nigiri({ top: mats().wagyu, flake: true }) },
   { id: 'gold', name: 'Golden Maki', desc: 'Pure luxury · +3 coins', ...roll(0.62), h: 0.66, price: 800, bonus: 3, build: () => maki({ r: 0.62, wrap: mats().gold, fill: ['#fff3bf'], dark: true }) },
   { id: 'caviar', name: 'Caviar Gunkan', desc: 'Black pearls, gold leaf · +4 coins', ...GUNKAN, price: 1000, bonus: 4, build: () => gunkan('caviar') },

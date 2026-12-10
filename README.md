@@ -2,8 +2,11 @@
 
 A 3D tower-stacking game for Android. Sushi slides in from alternating sides of a corner-on camera; tap to drop it and build the tallest criss-cross tower you can.
 
-- 48 levels across 8 worlds on a progression map, plus an Endless mode
-- 24 kawaii clay-style 3D sushi rolls with animated faces (17 unlocked by progress, 7 bought with coins)
+- 60 levels across 10 worlds on a progression map, plus Endless mode and a daily challenge
+- Level twists (wind, turbo, no guide, gold rush) and three boosters: Slow-mo, Shield, Magnet
+- Lucky wheel (free daily spin plus tickets), 19 achievements, world-completion rewards
+- Customisation: 6 serving boards and 5 drop trails
+- 30 kawaii clay-style 3D sushi rolls with animated faces (21 unlocked by progress, 9 bought with coins)
 - Material 3 Expressive UI (Android 16 style): navigation bar, wavy progress, shape-morphing buttons, bottom sheets
 - 5 colour themes unlocked with stars, plus a Material You theme from the phone's wallpaper colours (Android 12+)
 - Daily missions with a bonus chest, chef rank ladder (XP), win streaks, fever mode with double coins

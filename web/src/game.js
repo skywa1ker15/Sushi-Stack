@@ -70,7 +70,9 @@ const S = {
   stack: [], cur: null, falling: [], timers: [],
   topY: 0, lives: MAX_LIVES, livesLost: 0, score: 0, combo: 0, bestCombo: 0,
   perfects: 0, placed: 0, coins: 0, luckies: 0, time: 0, revived: false, lastId: null, trail: 0,
+  slowT: 0, shield: false, magnet: 0, boostsUsed: 0, gustT: 0,
 };
+let boardSkin = null, trailStyle = null;
 
 // ---------- particles ----------
 function spriteTexture(draw) {
@@ -131,7 +133,7 @@ class Particles {
     this.points.frustumCulled = false;
   }
 
-  emit(n, x, y, z, { colors, speed = 4, up = 2, grav = 9, life = 0.7, spread = 0.3 }) {
+  emit(n, x, y, z, { colors, speed = 4, up = 2, grav = 9, life = 0.7, spread = 0.3, push = null }) {
     for (let i = 0; i < n; i++) {
       const k = this.next;
       this.next = (this.next + 1) % this.max;
@@ -142,9 +144,9 @@ class Particles {
       this.pos[k * 3] = x + (pa + pd) * SQ;
       this.pos[k * 3 + 1] = y + Math.random() * 0.1;
       this.pos[k * 3 + 2] = z + (pd - pa) * SQ;
-      this.vel[k * 3] = (va + vd) * SQ;
+      this.vel[k * 3] = (va + vd) * SQ + (push ? push[0] : 0);
       this.vel[k * 3 + 1] = up * (0.5 + Math.random());
-      this.vel[k * 3 + 2] = (vd - va) * SQ;
+      this.vel[k * 3 + 2] = (vd - va) * SQ + (push ? push[1] : 0);
       col.set(colors[(Math.random() * colors.length) | 0]);
       this.col[k * 4] = col.r; this.col[k * 4 + 1] = col.g; this.col[k * 4 + 2] = col.b; this.col[k * 4 + 3] = 1;
       this.life[k] = this.span[k] = life * (0.6 + Math.random() * 0.6);
@@ -183,7 +185,7 @@ function updateFx(dt) {
     const k = r.t / 0.55;
     if (k >= 1) { r.t = -1; r.mesh.visible = false; continue; }
     r.mesh.scale.setScalar(1 + k * 2.6);
-    r.mesh.material.opacity = 0.85 * (1 - k);
+    r.mesh.material.opacity = r.o * (1 - k);
   }
 
   for (let i = 0; i < PETALS; i++) {
@@ -198,9 +200,10 @@ function updateFx(dt) {
   petals.geometry.attributes.position.needsUpdate = true;
 }
 
-function ring(x, y, z, color = 0xffe27a) {
+function ring(x, y, z, color = 0xffe27a, o = 0.85) {
   const r = rings.find((q) => q.t < 0) || rings[0];
   r.t = 0;
+  r.o = o;
   r.mesh.visible = true;
   r.mesh.material.color.set(color);
   r.mesh.position.set(x, y + 0.03, z);
@@ -254,7 +257,7 @@ export function init(canvasEl, callbacks) {
   hearts = new Particles(TEX.heart(), 0.46, 60);
   scene.add(dots.points, stars.points, hearts.points);
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const m = new THREE.Mesh(
       new THREE.RingGeometry(0.82, 1, 48),
       new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
@@ -262,7 +265,7 @@ export function init(canvasEl, callbacks) {
     m.rotation.x = -Math.PI / 2;
     m.visible = false;
     scene.add(m);
-    rings.push({ mesh: m, t: -1 });
+    rings.push({ mesh: m, t: -1, o: 0.85 });
   }
 
   petalPos = new Float32Array(PETALS * 3);
@@ -355,13 +358,21 @@ export function setWorld(w, petal) {
   if (w === worldNow) return;
   worldNow = w;
   if (env) scene.remove(env.group);
-  env = buildEnv(w);
+  env = buildEnv(w, boardSkin);
   scene.add(env.group);
   hemi.color.set(env.hemi[0]); hemi.groundColor.set(env.hemi[1]); hemi.intensity = env.hemi[2] * 0.34;
   sun.color.set(env.sun[0]); sun.intensity = env.sun[1] * 0.9;
   scene.environmentIntensity = env.night ? 0.27 : 0.3;
   rim.intensity = env.night ? 2.2 : 1.3;
   if (bloom) bloom.strength = env.night ? 0.42 : 0.25;
+}
+
+// Cosmetics picked in the collection: the serving board and the trail a dropping roll leaves.
+export function setStyle(board, trail) {
+  trailStyle = trail || null;
+  if (board === boardSkin) return;
+  boardSkin = board || null;
+  if (worldNow >= 0) { const w = worldNow; worldNow = -1; setWorld(w); }
 }
 
 function resize() {
@@ -451,6 +462,7 @@ function clearRun() {
   S.stack = []; S.cur = null; S.falling = []; S.timers = [];
   S.topY = 0; S.lives = MAX_LIVES; S.livesLost = 0; S.score = 0; S.combo = 0; S.bestCombo = 0;
   S.perfects = 0; S.placed = 0; S.coins = 0; S.luckies = 0; S.revived = false; S.lastId = null; S.paused = false;
+  S.slowT = 0; S.shield = false; S.magnet = 0; S.boostsUsed = 0; S.gustT = 0;
 }
 
 // Half extents of a piece along world X and Z once it is turned for its slide axis.
@@ -502,7 +514,7 @@ export function state() { return S; }
 export function result() {
   return {
     score: S.score, perfects: S.perfects, placed: S.placed, livesLost: S.livesLost,
-    coins: S.coins, bestCombo: S.bestCombo, luckies: S.luckies, target: S.cfg ? S.cfg.target : 0, revived: S.revived,
+    coins: S.coins, bestCombo: S.bestCombo, luckies: S.luckies, target: S.cfg ? S.cfg.target : 0, revived: S.revived, boostsUsed: S.boostsUsed,
   };
 }
 
@@ -515,6 +527,22 @@ export function revive() {
   hearts.emit(14, cam.x, S.topY + 1, cam.z, { colors: ['#ff7a9a', '#ffb3c4'], speed: 3, up: 4, grav: 3, life: 1.2 });
   spawn();
   cb.hud(S);
+}
+
+// Boosters: 'slow' halves the slide speed for a while, 'shield' forgives the next miss, 'magnet' snaps the next landings.
+export function useBoost(kind) {
+  if (S.mode !== 'play' || S.paused) return false;
+  if (kind === 'slow') { if (S.slowT > 0) return false; S.slowT = 10; sfx('slow'); }
+  else if (kind === 'shield') { if (S.shield) return false; S.shield = true; sfx('boost'); }
+  else if (kind === 'magnet') { if (S.magnet > 0) return false; S.magnet = 3; sfx('boost'); }
+  else return false;
+  S.boostsUsed++;
+  const col = kind === 'slow' ? 0x7cc4ff : kind === 'shield' ? 0x7be0a8 : 0xff9ac0;
+  ring(cam.x, S.topY, cam.z, col);
+  stars.emit(18, cam.x, S.topY + 0.4, cam.z, { colors: [`#${col.toString(16)}`, '#ffffff'], speed: 5, up: 5, grav: 6, life: 1 });
+  cb.haptic(30);
+  cb.hud(S);
+  return true;
 }
 
 function top() {
@@ -541,7 +569,8 @@ function spawn() {
   const cur = {
     def, mesh, axis, ex, ez, pattern: pats[(Math.random() * pats.length) | 0], speed: base * (0.92 + Math.random() * 0.16),
     u: Math.random() < 0.5 ? 0 : 0.5, dir: 1, flip: 0.6 + Math.random(), off: 0, x: 0, z: 0, y: S.topY + HOVER,
-    pop: 0, dropping: false, vy: 0, lucky: S.placed >= 2 && Math.random() < 0.09, fx: null,
+    pop: 0, dropping: false, vy: 0, lucky: S.placed >= 2 && Math.random() < (cfg.twist === 'gold' ? 0.4 : 0.09), fx: null,
+    wind: cfg.twist === 'wind' ? (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.3) : 0,
   };
   if (cur.lucky) {
     cur.fx = new THREE.Group();
@@ -557,6 +586,7 @@ function spawn() {
   }
   S.cur = cur;
   sfx('pop');
+  if (cur.wind) sfx('gust');
   moveCur(0);
 }
 
@@ -568,7 +598,7 @@ function place(c, off) {
 
 function moveCur(dt) {
   const c = S.cur;
-  let du = c.speed / (4 * R);
+  let du = (c.speed / (4 * R)) * (S.slowT > 0 ? 0.5 : 1);
   if (c.pattern === 'burst') du *= 0.5 + 0.5 * (1 + Math.sin(S.time * 3.2));
   if (c.pattern === 'feint') {
     c.flip -= dt;
@@ -592,7 +622,7 @@ export function tap() {
 
 // Test/automation aid: park the sliding piece at an offset (along its slide axis) from the tower top.
 export function debugAlign(off) {
-  if (S.cur && !S.cur.dropping) { place(S.cur, off); S.cur.dropping = true; S.cur.vy = -7; return true; }
+  if (S.cur && !S.cur.dropping) { place(S.cur, off); S.cur.wind = 0; S.cur.dropping = true; S.cur.vy = -7; return true; }
   return false;
 }
 
@@ -626,16 +656,17 @@ function land() {
     if (onX) c.mesh.rotation.order = 'ZYX';   // tip about the world axis it slid across
     S.falling.push({ mesh: c.mesh, onX, v: touching ? dir * 2.6 : 0, vy: touching ? 2.5 : -9, vr: touching ? dir * (4 + Math.random() * 2) : dir * 1.5 });
     S.combo = 0;
-    S.lives--;
-    S.livesLost++;
-    cam.shake = 0.6;
-    sfx('miss');
-    cb.haptic([70, 40, 70]);
-    cb.flash('miss');
+    const saved = S.shield;
+    if (saved) S.shield = false; else { S.lives--; S.livesLost++; }
+    cam.shake = saved ? 0.25 : 0.6;
+    sfx(saved ? 'shield' : 'miss');
+    cb.haptic(saved ? 40 : [70, 40, 70]);
+    if (saved) { ring(c.x, S.topY, c.z, 0x7be0a8); stars.emit(14, c.x, S.topY + 0.3, c.z, { colors: ['#7be0a8', '#ffffff'], speed: 5, up: 4, grav: 6, life: 0.9 }); }
+    else cb.flash('miss');
     dots.emit(14, c.x, S.topY, c.z, { colors: ['#ffffff', '#ffe9d6'], speed: 3.5, up: 3 });
     for (const p of S.stack.slice(-4)) { p.wobT = 0; p.wobA = 0.5; }
     const [sx, sy] = screenPos(c.x, S.topY + 0.6, c.z);
-    cb.float('MISS', sx, sy, 'bad');
+    cb.float(saved ? 'SHIELDED!' : 'MISS', sx, sy, saved ? 'life' : 'bad');
     cb.hud(S);
     if (S.lives <= 0) {
       S.mode = 'over';
@@ -647,8 +678,11 @@ function land() {
     return;
   }
 
-  const perfect = adx <= PERFECT;
+  const pulled = S.magnet > 0 && adx > PERFECT;
+  if (S.magnet > 0) S.magnet--;
+  const perfect = adx <= PERFECT || pulled;
   if (perfect) place(c, 0);
+  if (pulled) sfx('magnet');
   const y = S.topY;
   c.mesh.position.set(c.x, y, c.z);
   const it = item(c.mesh, c.def, c.x, y, c.z, c.axis);
@@ -683,6 +717,11 @@ function land() {
       cb.float('FEVER! ×2 COINS', sx, sy - 80, 'fever');
       for (const p of S.stack.slice(-8)) p.happy = 1.2;
     }
+    if (S.combo === 10 || S.combo === 20) {
+      after(0.1, () => sfx('super'));
+      dots.emit(50, c.x, S.topY + 0.5, c.z, { colors: CONFETTI, speed: 8, up: 7, grav: 9, life: 1.5, spread: 0.6 });
+      cb.float(S.combo === 10 ? 'UNSTOPPABLE!' : 'LEGENDARY!', W / 2, H * 0.3, 'big');
+    }
     if (S.combo % 5 === 0 && S.lives < MAX_LIVES) {
       S.lives++;
       sfx('life');
@@ -694,6 +733,7 @@ function land() {
     S.score += 10;
     const close = adx > tol * 0.7;
     dots.emit(12, c.x, y, c.z, { colors: ['#ffffff', '#fff1e0'], speed: 3, up: 1.6, grav: 4, life: 0.55, spread: c.def.hw * 0.8 });
+    ring(c.x, y, c.z, 0xffffff, 0.35);
     cam.shake = 0.07;
     sfx(close ? 'close' : 'land');
     cb.haptic(12);
@@ -708,6 +748,7 @@ function land() {
     cb.float('LUCKY +5', sx, sy - 70, 'coin');
   }
   if (c.def.bonus) gained += c.def.bonus;
+  if (S.cfg.twist === 'turbo') gained *= 2;
   S.coins += gained;
   cb.hud(S);
 
@@ -727,6 +768,11 @@ function land() {
     }
     after(1.9, () => cb.win(result()));
   } else {
+    if (S.cfg.target && S.placed === Math.ceil(S.cfg.target / 2)) {
+      sfx('milestone');
+      stars.emit(20, c.x, S.topY + 1, c.z, { colors: CONFETTI, speed: 6, up: 6, grav: 8, life: 1.2 });
+      cb.float('HALFWAY!', W / 2, H * 0.3, 'big');
+    }
     if (S.cfg.mode === 'endless' && S.placed % 10 === 0) {
       sfx('milestone');
       dots.emit(40, c.x, S.topY + 1, c.z, { colors: CONFETTI, speed: 6, up: 6, grav: 9, life: 1.3 });
@@ -745,6 +791,8 @@ function update(dt) {
     if (t.t <= 0) { S.timers.splice(i, 1); t.fn(); }
   }
 
+  if (S.slowT > 0) { S.slowT -= dt; if (S.slowT <= 0) { S.slowT = 0; cb.hud(S); } }
+
   const c = S.cur;
   if (c) {
     if (c.pop < 1) {
@@ -758,11 +806,22 @@ function update(dt) {
       c.vy -= GRAV * dt;
       c.y += c.vy * dt;
       c.mesh.scale.set(0.9, 1.14, 0.9); // stretch while falling
-      dots.emit(2, c.x, c.y + c.def.h, c.z, { colors: ['#ffffff'], speed: 0.4, up: 0.2, grav: 0, life: 0.25, spread: c.def.hw * 0.5 });
+      if (c.wind) place(c, c.off + c.wind * dt);
+      const tr = trailStyle;
+      (tr && tr.kind === 'stars' ? stars : tr && tr.kind === 'hearts' ? hearts : dots).emit(tr && tr.kind !== 'dots' ? 1 : 2, c.x, c.y + c.def.h, c.z, { colors: tr ? tr.colors : ['#ffffff'], speed: 0.5, up: 0.3, grav: tr && tr.id === 'bubbles' ? -3 : 0, life: tr && tr.id !== 'sparkle' ? 0.5 : 0.25, spread: c.def.hw * 0.5 });
       if (c.y <= S.topY) { c.y = S.topY; land(); }
     } else if (S.mode === 'play') {
       moveCur(dt);
       c.mesh.rotation.z = Math.sin(S.time * 5) * 0.04;
+      if (c.wind) {
+        // streaks show which way the gust will push this roll once it drops
+        S.gustT -= dt;
+        if (S.gustT <= 0) {
+          S.gustT = 0.05;
+          const px = c.axis === 'x' ? c.wind * 5 : 0, pz = c.axis === 'z' ? c.wind * 5 : 0;
+          dots.emit(1, c.x - px * 0.25, c.y + c.def.h * 0.5, c.z - pz * 0.25, { colors: ['#ffffff', '#dff4ff'], speed: 0.3, up: 0.1, grav: 0, life: 0.45, spread: 0.9, push: [px, pz] });
+        }
+      }
       if (S.trail <= 0 && (S.combo >= 3 || c.lucky)) {
         S.trail = 0.06;
         stars.emit(1, c.x, c.y + c.def.h / 2, c.z, { colors: S.combo >= FEVER ? ['#ff9ac0', '#ffe27a'] : ['#ffe27a'], speed: 0.6, up: 0.4, grav: 2, life: 0.5, spread: c.def.hw });
@@ -772,7 +831,7 @@ function update(dt) {
   }
   const live = S.cur;
   const b = top();
-  marker.visible = !!live && !live.dropping && S.mode === 'play' && Math.abs(live.off) < (live.axis === 'x' ? b.ex : b.ez);
+  marker.visible = !!live && !live.dropping && S.mode === 'play' && S.cfg.twist !== 'blind' && Math.abs(live.off) < (live.axis === 'x' ? b.ex : b.ez);
   if (marker.visible) {
     marker.position.set(live.x, S.topY + 0.02, live.z);
     marker.scale.set(live.ex, live.ez, 1);
@@ -818,7 +877,7 @@ function updateCamera(dt) {
   let tx, ty, tz, td, yaw = YAW0;
   if (S.mode === 'idle') {
     yaw = YAW0 + Math.sin(S.time * 0.35) * 0.35;
-    tx = 0; tz = 0; ty = 0.7; td = camDist * 1.3;   // tower stands between the logo and the buttons
+    tx = 0; tz = 0; ty = -0.5; td = camDist * 1.42;   // tower stands between the logo and the buttons
   } else if (S.mode === 'win') {
     yaw = YAW0 + Math.sin(S.time * 0.6) * 0.4;
     const t = top();

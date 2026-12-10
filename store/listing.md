@@ -12,9 +12,15 @@ Sushi Stack is a one-tap 3D tower game that takes seconds to learn and is very h
 
 FEATURES
 • One-tap gameplay: easy to pick up, tricky to master
-• 48 levels across 8 worlds: Sushi Bar, Bamboo Garden, Sakura Park, Koi Pond, Snowy Fuji, Night Market, Neo Tokyo and Starlight
+• 60 levels across 10 worlds, from the Sushi Bar to Ember Volcano and the Sky Palace
+• Level twists keep it fresh: wind gusts, turbo speed, no landing guide and gold rush
+• Boosters: Slow-mo, Shield and Magnet
+• A new daily challenge every day
 • Endless mode: chase your personal best height
-• 24 sushi rolls to collect, from Tekka Maki to the Caviar Gunkan
+• 30 sushi rolls to collect, from Tekka Maki to the Caviar Gunkan
+• Lucky wheel with a free spin every day
+• 19 achievements to chase
+• Make it yours: serving boards and drop trails
 • Daily missions, a bonus chest and a chef rank to climb from Dishwasher to Sushi Legend
 • Win streaks that boost your rewards
 • 5 colour themes to unlock, plus Material You colours that match your wallpaper

@@ -82,14 +82,14 @@ const boot = await page.evaluate(() => ({
   idle: window.__sushi.game.state().stack.length,
 }));
 check('boots to home with idle 3D tower', boot.mode === 'idle' && boot.idle >= 4 && await visible(page, '#home'), `idle pieces ${boot.idle}`);
-check('renders a thumbnail for all 24 rolls', boot.thumbs === 24, boot.thumbs);
+check('renders a thumbnail for all 30 rolls', boot.thumbs === 30, boot.thumbs);
 check('navigation bar with 4 destinations, home selected', (await page.$$eval('#nav .nav-item', (n) => n.map((x) => x.dataset.act + (x.classList.contains('on') ? '*' : '')).join())) === 'home*,map,collection,missions');
 check('endless is locked for a new player', await page.$eval('#home [data-act=endless]', (b) => b.disabled));
 check('back on home is not consumed (app exits)', (await page.evaluate(() => window.onAndroidBack())) === false);
 
 await page.click('#nav [data-act=map]');
 const nodes = await page.$$eval('#map .node', (n) => ({ total: n.length, locked: n.filter((x) => x.classList.contains('locked')).length }));
-check('map shows 48 levels, 47 locked', nodes.total === 48 && nodes.locked === 47, JSON.stringify(nodes));
+check('map shows 60 levels, 59 locked', nodes.total === 60 && nodes.locked === 59, JSON.stringify(nodes));
 
 await page.click('#map .node[data-n="1"]', { force: true });
 let st = await state(page);
@@ -177,7 +177,7 @@ await page.click('#modal [data-act=home]');
 await page.click('#nav [data-act=missions]');
 const ms = await page.evaluate(() => {
   const m = window.__sushi.save.missions;
-  return { rows: document.querySelectorAll('#missions .mission').length, active: m.list.filter((x) => x.progress > 0).length, xp: window.__sushi.save.xp, rank: document.querySelector('#missions .rank-badge b').textContent, streak: window.__sushi.save.streak };
+  return { rows: document.querySelectorAll('#missions .mission:not(.ach)').length, active: m.list.filter((x) => x.progress > 0).length, xp: window.__sushi.save.xp, rank: document.querySelector('#missions .rank-badge b').textContent, streak: window.__sushi.save.streak };
 });
 check('missions: 3 daily missions track play, XP raises the chef rank, a loss resets the streak', ms.rows === 3 && ms.active >= 2 && ms.xp > 100 && +ms.rank >= 2 && ms.streak === 0, JSON.stringify(ms));
 const m0 = await page.evaluate(() => { const m = window.__sushi.save.missions.list[0]; m.progress = m.n; return m.reward; });
@@ -209,7 +209,7 @@ await page.click('#nav [data-act=collection]');
 const cards = await page.$$eval('#collection .card', (c) => c.length);
 await page.click('#collection [data-id=unagi]');
 sv = await saved(page);
-check('shop: 24 cards, buying Unagi spends 150 coins', cards === 24 && sv.owned.join() === 'unagi' && sv.coins === 50, JSON.stringify({ cards, owned: sv.owned, coins: sv.coins }));
+check('shop: 30 cards, buying Unagi spends 150 coins', cards === 30 && sv.owned.join() === 'unagi' && sv.coins === 50, JSON.stringify({ cards, owned: sv.owned, coins: sv.coins }));
 await page.click('#collection [data-tab=themes]');
 const th0 = await page.evaluate(() => ({ cards: document.querySelectorAll('#collection .tcard').length, sakura: !!document.querySelector('#collection [data-act=theme][data-id=sakura]') }));
 await page.click('#collection [data-act=theme][data-id=matcha]');
@@ -240,6 +240,107 @@ const dyn = await page.evaluate(() => {
   return { offered, theme: window.__sushi.save.theme, primary: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), dark: document.documentElement.classList.contains('dark') };
 });
 check('Material You palette from Android becomes a selectable theme', dyn.offered && dyn.theme === 'dynamic' && dyn.primary === '#123456' && dyn.dark, JSON.stringify(dyn));
+
+// ---------------- 1.4: worlds, twists, boosters, challenge, wheel, achievements, styles ----------------
+{
+const px = await ctxA.newPage();
+watch(px);
+await px.goto(`${base}/__blank.html`);
+await px.evaluate(() => {
+  const n = new Date(), today = `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`;
+  localStorage.setItem('sushi-stack-save-v1', JSON.stringify({
+    coins: 1000, stars: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 3])), unlockedLevel: 13, tutorialDone: true,
+    daily: { last: today, streak: 1 }, stats: { pieces: 120, perfects: 10, bestCombo: 3, spins: 0, challenges: 0 }, tickets: 1,
+  }));
+});
+await px.goto(`${base}/index.html`);
+await px.waitForFunction(() => window.__sushi && document.fonts.status === 'loaded');
+await px.evaluate(() => window.__sushi.game.setQuality(2));
+const sx = () => px.evaluate(() => JSON.parse(JSON.stringify(window.__sushi.save)));
+const gx = () => px.evaluate(() => { const S = window.__sushi.game.state(); return { mode: S.mode, lives: S.lives, livesLost: S.livesLost, placed: S.placed, combo: S.combo, shield: S.shield, magnet: S.magnet, slow: S.slowT > 0, twist: S.cfg && S.cfg.twist, title: S.cfg && S.cfg.title, target: S.cfg && S.cfg.target, wind: S.cur ? S.cur.wind : null }; });
+
+check('rank badge is a circle', await px.evaluate(() => !!document.querySelector('#home .rank-badge circle') && !document.querySelector('#home .rank-badge path')));
+await px.click('#nav [data-act=map]');
+const mp = await px.evaluate(() => ({ nodes: document.querySelectorAll('#map .node').length, worlds: [...document.querySelectorAll('#map .world-tag')].map((e) => e.textContent) }));
+check('journey: 60 levels across 10 worlds, ending in Ember Volcano and Sky Palace', mp.nodes === 60 && mp.worlds.length === 10 && mp.worlds.includes('Ember Volcano') && mp.worlds.includes('Sky Palace'), JSON.stringify(mp.worlds));
+
+await px.click('#map .node[data-n="9"]', { force: true });
+const tw = await gx();
+check('level 9 carries the No guide twist and shows it in the HUD', tw.twist === 'blind' && (await px.textContent('#hud-twist')).includes('No guide'), JSON.stringify(tw));
+check('three boosters offered in the HUD', (await px.$$eval('#hud-boosts .boost', (n) => n.length)) === 3);
+await px.click('.boost[data-id=shield]');
+const b1 = await gx();
+await px.evaluate(() => window.__sushi.game.debugAlign(3));
+await px.waitForFunction(() => !window.__sushi.game.state().shield && window.__sushi.game.state().cur && !window.__sushi.game.state().cur.dropping, null, { timeout: 30000 });
+const b2 = await gx();
+check('shield booster forgives a miss', b1.shield && !b2.shield && b2.lives === 3 && b2.livesLost === 0 && (await sx()).boosts.shield === 0, JSON.stringify(b2));
+await px.click('.boost[data-id=magnet]');
+const m1 = await drop(px, 0.4);
+const m2 = await gx();
+check('magnet booster snaps an off-centre landing to PERFECT', m1.combo === 1 && m2.magnet === 2 && (await sx()).boosts.magnet === 0, JSON.stringify(m2));
+await px.click('.boost[data-id=slow]');
+const s1 = await gx();
+check('slow-mo booster activates and tints the screen', s1.slow && await px.evaluate(() => document.body.classList.contains('slowmo')) && (await sx()).boosts.slow === 0);
+check('used boosters are disabled', await px.evaluate(() => [...document.querySelectorAll('#hud-boosts .boost')].every((b) => b.disabled)));
+await px.evaluate(() => window.onAndroidBack());
+await px.click('#modal [data-act=quit]');
+
+await px.evaluate(() => { window.__sushi.save.unlockedLevel = 28; window.__sushi.startLevel(27); });
+const wd = await gx();
+check('level 27 is windy: the sliding roll carries a gust', wd.twist === 'wind' && Math.abs(wd.wind) > 0.5, JSON.stringify(wd));
+await px.evaluate(() => { window.onAndroidBack(); });
+await px.click('#modal [data-act=quit]');
+await px.evaluate(() => { window.__sushi.save.unlockedLevel = 13; });
+
+await px.click('#nav [data-act=home]');
+const c0 = await sx();
+await px.click('#home [data-act=challenge]');
+const ch = await gx();
+check('daily challenge starts a 20-roll run with a twist', ch.title === 'Daily challenge' && ch.target === 20 && ['wind', 'turbo', 'blind', 'gold'].includes(ch.twist), JSON.stringify(ch));
+let cr;
+do { cr = await drop(px, 0); } while (cr.mode === 'play');
+await modal(px);
+const c1 = await sx();
+check('challenge win pays 100 coins and a spin ticket, once a day', cr.mode === 'win' && c1.challenge.done && c1.coins >= c0.coins + 100 && c1.tickets === c0.tickets + 1 && c1.stats.challenges === 1 && (await px.textContent('#modal h2')) === 'Challenge complete!', JSON.stringify({ coins: [c0.coins, c1.coins], tickets: c1.tickets }));
+
+await px.click('#modal [data-act=wheel]');
+check('lucky wheel opens with a free spin', (await px.textContent('#modal [data-act=spin]')) === 'Free spin' && (await px.$$eval('#wheel > span', (n) => n.length)) === 8);
+await px.click('#modal [data-act=spin]');
+await px.waitForSelector('#modal .prize', { timeout: 60000 });
+const w1 = await sx();
+const gain = (a, b) => (b.coins - a.coins) + 1000 * ['slow', 'shield', 'magnet'].reduce((t, k) => t + b.boosts[k] - a.boosts[k], 0);
+check('free spin banks a prize and keeps the tickets', w1.stats.spins === 1 && w1.tickets === c1.tickets && gain(c1, w1) > 0, JSON.stringify({ gain: gain(c1, w1) }));
+await px.click('#modal [data-act=spin]');
+await px.waitForFunction(() => window.__sushi.save.stats.spins === 2 && document.querySelector('#modal .prize') && !document.querySelector('#wheel.go'), null, { timeout: 60000 });
+await px.click('#modal [data-act=spin]');
+await px.waitForFunction(() => window.__sushi.save.stats.spins === 3 && document.querySelector('#modal [data-act=spin]').disabled && document.querySelector('#modal [data-act=spin]').textContent === 'No spins left', null, { timeout: 60000 });
+const w3 = await sx();
+check('ticket spins use up the tickets, then the wheel locks', w3.tickets === 0 && w3.stats.spins === 3, JSON.stringify({ tickets: w3.tickets }));
+await px.click('#modal [data-act=close]');
+
+await px.click('#nav [data-act=missions]');
+const a0 = await sx();
+await px.click('#missions [data-act=aclaim][data-id=stack1]');
+const a1 = await sx();
+check('achievement First tower pays out once', a1.ach.stack1 === 1 && a1.coins === a0.coins + 40 && (await px.$$eval('#missions [data-act=aclaim][data-id=stack1]', (n) => n.length)) === 0 && (await px.$$eval('#missions .ach', (n) => n.length)) === 19);
+
+await px.click('#nav [data-act=collection]');
+await px.click('#collection [data-tab=style]');
+await px.click('#collection [data-act=style][data-kind=board][data-id=bamboo]');
+await px.click('#collection [data-act=style][data-kind=trail][data-id=hearts]');
+const st = await sx();
+check('style shop: buying a board and a trail applies them', st.board === 'bamboo' && st.trail === 'hearts' && st.coins === a1.coins - 350 && st.styles.length === 2, JSON.stringify({ board: st.board, trail: st.trail }));
+await px.click('#collection [data-act=style][data-kind=board][data-id=classic]');
+check('owned styles switch for free', (await sx()).board === 'classic' && (await sx()).coins === st.coins);
+await px.click('#collection [data-tab=boosts]');
+await px.click('#collection [data-act=bbuy][data-id=shield]');
+const bb = await sx();
+check('booster shop: buying a Shield costs 80 coins', bb.boosts.shield === st.boosts.shield + 1 && bb.coins === st.coins - 80);
+await px.reload();
+await px.waitForFunction(() => window.__sushi);
+const rr = await sx();
+check('1.4 progress survives a restart', rr.board === 'classic' && rr.trail === 'hearts' && rr.ach.stack1 === 1 && rr.stats.spins === 3 && rr.challenge.done && rr.boosts.shield === bb.boosts.shield);
+}
 await ctxA.close();
 
 // ---------------- Phase B: store screenshots at 1080x1920 ----------------
@@ -367,13 +468,16 @@ const compose = async (file, w, h, html) => {
 };
 // The tower sits near the middle of the hero render; scale sets how much of the icon it fills.
 const art = (scale, shadow) => `<img src="HERO" style="position:absolute;left:50%;top:50%;width:${scale}%;transform:translate(-50%,-51%);${shadow ? 'filter:drop-shadow(0 2vw 2vw rgba(90,30,10,.35))' : ''}">`;
-const square = (radius, scale) => `<div style="position:fixed;inset:0;background:${BG};border-radius:${radius};overflow:hidden">${art(scale, true)}</div>`;
-await compose(join(root, 'store/icon-512.png'), 512, 512, square('0', 118));
-await compose(join(res, 'mipmap-xxxhdpi/ic_launcher_foreground.png'), 432, 432, `<div style="position:fixed;inset:0;overflow:hidden">${art(82, false)}</div>`);
+// The icon is a round medallion: a gradient disc with the tower inside it.
+const disc = (pct, scale) => `<div style="position:absolute;left:50%;top:50%;width:${pct}%;height:${pct}%;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;background:${BG};box-shadow:inset 0 0 0 ${pct * 0.035}vw rgba(255,255,255,.55)">${art(scale, true)}</div>`;
+await compose(join(root, 'store/icon-512.png'), 512, 512, `<div style="position:fixed;inset:0;background:#fff4e6">${disc(90, 112)}</div>`);
+// adaptive foreground: the disc stays inside the 66dp safe zone, so every launcher mask shows a full circle
+await compose(join(res, 'mipmap-xxxhdpi/ic_launcher_foreground.png'), 432, 432, `<div style="position:fixed;inset:0">${disc(60, 112)}</div>`);
 // Android 13+ themed icon: a flat silhouette the launcher tints with the wallpaper colours.
-await compose(join(res, 'mipmap-xxxhdpi/ic_launcher_monochrome.png'), 432, 432, `<div style="position:fixed;inset:0;overflow:hidden"><img src="HERO" style="position:absolute;left:50%;top:50%;width:66%;transform:translate(-50%,-51%);filter:brightness(0)"></div>`);
+await compose(join(res, 'mipmap-xxxhdpi/ic_launcher_monochrome.png'), 432, 432, `<div style="position:fixed;inset:0;overflow:hidden"><img src="HERO" style="position:absolute;left:50%;top:50%;width:62%;transform:translate(-50%,-51%);filter:brightness(0)"></div>`);
 for (const [d, px] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]]) {
-  await compose(join(res, `mipmap-${d}/ic_launcher.png`), px, px, square('22%', 118));
+  await compose(join(res, `mipmap-${d}/ic_launcher.png`), px, px, `<div style="position:fixed;inset:0">${disc(100, 112)}</div>`);
+  await compose(join(res, `mipmap-${d}/ic_launcher_round.png`), px, px, `<div style="position:fixed;inset:0">${disc(100, 112)}</div>`);
 }
 await compose(join(root, 'store/feature-1024x500.png'), 1024, 500, `<div style="position:fixed;inset:0;background:${BG};display:flex;align-items:center;justify-content:center;gap:30px;font-family:Fredoka">
   <div class="logo" style="animation:none;margin:0"><span style="font-size:120px">SUSHI</span><span style="font-size:120px">STACK</span><em style="font-size:24px">STACK IT SKY HIGH</em></div>

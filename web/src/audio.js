@@ -16,6 +16,8 @@ const MOODS = [
   { root: 220.0, scale: MINOR, step: 0.27, lead: 'triangle', beat: true },   // Night Market
   { root: 293.66, scale: MINOR, step: 0.22, lead: 'square', beat: true },    // Neo Tokyo
   { root: 196.0, scale: MINOR, step: 0.3, lead: 'sine', beat: true },        // Starlight
+  { root: 207.65, scale: INSEN, step: 0.25, lead: 'triangle', beat: true },  // Ember Volcano
+  { root: 329.63, scale: MAJOR, step: 0.31, lead: 'sine', beat: false },     // Sky Palace
 ];
 const _ = -1;
 const MELODY = [4, _, 5, 4, 2, _, 1, _, 2, _, 4, 2, 1, _, 0, _, 1, _, 2, 4, 5, _, 4, _, 7, _, 5, 4, 5, _, _, _,
@@ -150,6 +152,18 @@ const SFX = {
   firework() { noise(sfxOut, 0.35, 0.16, { cutoff: 5000, type: 'bandpass', sweep: 900 }); tone(sfxOut, 1400, 0.2, { type: 'sine', vol: 0.06, slide: 700 }); },
   win() { arp([5, 6, 7, 8, 9], 0.1, { type: 'triangle', vol: 0.3, dur: 0.4 }); tone(sfxOut, C(5) / 2, 0.9, { type: 'sine', vol: 0.3, when: 0.4 }); },
   lose() { arp([4, 3, 1, 0], 0.16, { type: 'triangle', vol: 0.28, dur: 0.4 }); },
+  // boosters
+  boost() { tone(sfxOut, 300, 0.25, { type: 'sine', vol: 0.25, slide: 1200 }); arp([7, 9], 0.08, { type: 'triangle', vol: 0.2, dur: 0.25, when: 0.12 }); },
+  slow() { tone(sfxOut, 880, 0.6, { type: 'sine', vol: 0.22, slide: 220, vibrato: 5 }); },
+  shield() { tone(sfxOut, 1200, 0.3, { type: 'triangle', vol: 0.25, slide: 500 }); noise(sfxOut, 0.25, 0.2, { cutoff: 3500, type: 'highpass', sweep: 800 }); arp([5, 9], 0.09, { type: 'sine', vol: 0.2, dur: 0.3, when: 0.1 }); },
+  magnet() { tone(sfxOut, 200, 0.18, { type: 'square', vol: 0.08, slide: 600 }); },
+  gust() { noise(sfxOut, 0.5, 0.1, { cutoff: 700, type: 'bandpass', sweep: 2200 }); },
+  // lucky wheel
+  tick() { tone(sfxOut, 1500, 0.03, { type: 'square', vol: 0.07 }); },
+  prize() { arp([4, 7, 9, 7, 9], 0.09, { type: 'triangle', vol: 0.28, dur: 0.35 }); tone(sfxOut, C(9) * 2, 0.7, { type: 'sine', vol: 0.16, when: 0.45 }); noise(sfxOut, 0.4, 0.1, { cutoff: 6000, type: 'highpass', when: 0.45 }); },
+  achieve() { arp([2, 4, 7, 9], 0.06, { type: 'square', vol: 0.08, dur: 0.2 }); arp([7, 9], 0.12, { type: 'triangle', vol: 0.24, dur: 0.5, when: 0.26 }); },
+  // a big rising sweep when a long combo lands
+  super() { tone(sfxOut, 220, 0.5, { type: 'sawtooth', vol: 0.07, slide: 1760 }); arp([5, 7, 9], 0.05, { type: 'triangle', vol: 0.2, dur: 0.4, when: 0.2 }); },
   unlock() { arp([7, 8, 9], 0.08, { type: 'square', vol: 0.1, dur: 0.3 }); tone(sfxOut, C(9) * 2, 0.5, { type: 'triangle', vol: 0.2, when: 0.26 }); },
 };
 

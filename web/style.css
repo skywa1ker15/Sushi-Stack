@@ -112,7 +112,7 @@ svg { fill: currentColor; fill-rule: evenodd; }
 
 /* ---- home ---- */
 .logo { margin-top: 1vh; text-align: center; line-height: 0.9; font-weight: 700; animation: bob 3s ease-in-out infinite; pointer-events: none; }
-.logo span { display: block; font-size: min(17vw, 84px); color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--ink), 0 12px 18px rgba(59, 36, 24, 0.35); letter-spacing: 2px; }
+.logo span { display: block; font-size: min(14.5vw, 74px); color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--ink), 0 12px 18px rgba(59, 36, 24, 0.35); letter-spacing: 2px; }
 .logo span + span { color: var(--gold); }
 .logo em { display: block; font-style: normal; font-size: 15px; margin-top: 14px; color: #fff; text-shadow: 0 2px 0 rgba(59, 36, 24, 0.6); letter-spacing: 3px; }
 .home-btns { max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
@@ -318,3 +318,45 @@ h3 span { font-size: 12px; font-weight: 500; color: var(--on-surface-variant); }
 @media (prefers-reduced-motion: reduce) {
   .fab, .fab-ico, .logo, .wavy.live > div > i, .rank-badge.big svg, .node.current { animation: none; }
 }
+
+/* ---- 1.4: twists, boosters, lucky wheel, achievements, styles ---- */
+.rank-badge circle { fill: currentColor; }
+.rank-badge circle + circle { fill: none; stroke: var(--on-primary); stroke-width: 1; opacity: 0.55; }
+.rank-badge.big svg { animation: none; }
+#hud-twist { width: max-content; margin: 6px auto 0; padding: 3px 12px; display: flex; align-items: center; gap: 6px; border-radius: 10px; font-size: 13px; font-weight: 600; background: var(--secondary-container); color: var(--on-secondary-container); box-shadow: var(--e1); }
+#hud-twist svg { width: 15px; height: 15px; }
+#hud-boosts { position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 20px); display: flex; justify-content: center; gap: 16px; }
+.boost { position: relative; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-container-high); color: var(--primary); box-shadow: var(--e1); transition: transform 0.2s var(--spring), background 0.2s; }
+.boost svg { width: 28px; height: 28px; }
+.boost:active { transform: scale(0.9); }
+.boost b { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--primary); color: var(--on-primary); }
+.boost:disabled { opacity: 0.4; }
+.boost.on { opacity: 1; background: var(--tertiary-container); color: var(--on-tertiary-container); box-shadow: 0 0 0 3px var(--tertiary), var(--e1); animation: pulse 0.8s infinite; }
+.boost.on b { background: var(--tertiary); }
+body.slowmo #glow { opacity: 1; box-shadow: inset 0 0 90px 24px rgba(110, 190, 255, 0.55); }
+.group.mini .btn { min-height: 52px; }
+.tabs.four .tab { font-size: 14px; gap: 5px; }
+.tabs.four .tab small { padding: 1px 5px; font-size: 11px; }
+.grid h3 { grid-column: 1 / -1; margin: 4px 4px 0; }
+.swatch.board { background: none; box-shadow: none; }
+.swatch.board i:first-child { width: 78px; height: 50px; border-radius: 14px; border: 7px solid; transform: perspective(160px) rotateX(38deg); }
+.swatch.trail i, .swatch.trail i:first-child { width: 14px; height: 14px; border-radius: 50%; }
+.swatch.trail i:nth-child(2n) { width: 22px; height: 22px; transform: translateY(-8px); }
+.swatch.boostico { color: var(--primary); background: var(--surface-container-high); }
+.swatch.boostico svg { width: 40px; height: 40px; }
+.wheel-wrap { position: relative; width: 248px; height: 248px; margin: 8px auto 6px; flex: none; }
+.wheel { position: absolute; inset: 0; border-radius: 50%; border: 7px solid var(--primary); box-shadow: var(--e1), inset 0 0 0 3px #fff; background: conic-gradient(#ffe2b4 0 45deg, #cfe8ff 0 90deg, #ffd3dc 0 135deg, #d6f2c4 0 180deg, #ffe2b4 0 225deg, #e2d6ff 0 270deg, #ffd3dc 0 315deg, #ffd257 0 360deg); }
+.wheel.go { transition: transform 3.4s cubic-bezier(0.12, 0.75, 0.1, 1); }
+.wheel span { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.wheel span b { position: absolute; left: -32px; top: -108px; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 15px; font-weight: 700; line-height: 1.1; color: #4a2416; }
+.wheel span svg { width: 24px; height: 24px; }
+.wheel span .ico { width: 20px; height: 20px; }
+.wheel-pin { position: absolute; left: 50%; top: -12px; z-index: 1; margin-left: -13px; border: 13px solid transparent; border-top: 24px solid var(--tertiary); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3)); }
+.wheel-hub { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: var(--primary); border: 4px solid #fff; box-shadow: var(--e1); }
+.prize { animation: popIn 0.4s backwards; }
+.prize svg { width: 26px; height: 26px; }
+.ticket-chip svg { width: 16px; height: 16px; color: var(--tertiary); }
+@media (max-height: 620px) { .wheel-wrap { width: 200px; height: 200px; } .wheel span b { top: -88px; font-size: 13px; } }
+.float.twist { font-size: 17px; color: #fff; animation-duration: 2.6s; white-space: normal; width: 80vw; text-align: center; }
+.wheel span b { flex-direction: column-reverse; }
+.wheel span small { font-size: 13px; }

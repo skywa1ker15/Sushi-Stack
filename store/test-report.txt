@@ -1,9 +1,9 @@
 PASS  boots to home with idle 3D tower
-PASS  renders a thumbnail for all 24 rolls
+PASS  renders a thumbnail for all 30 rolls
 PASS  navigation bar with 4 destinations, home selected
 PASS  endless is locked for a new player
 PASS  back on home is not consumed (app exits)
-PASS  map shows 48 levels, 47 locked
+PASS  map shows 60 levels, 59 locked
 PASS  level 1 starts with tutorial hint
 PASS  level 1 pool is the two starter rolls
 PASS  real tap drops and lands the piece; hint hides
@@ -34,15 +34,34 @@ PASS  a finished mission shows a badge and pays its reward once
 PASS  daily gift pays day-1 reward and starts a streak
 PASS  daily gift cannot be claimed twice
 PASS  settings toggle persists
-PASS  shop: 24 cards, buying Unagi spends 150 coins
+PASS  shop: 30 cards, buying Unagi spends 150 coins
 PASS  themes: 5 themes, Matcha applies its colours, Sakura stays locked at 8 stars
 PASS  back from collection returns home
 PASS  Play starts the current level and hides the navigation bar
 PASS  quit returns to the journey map
 PASS  progress and theme survive a restart
 PASS  Material You palette from Android becomes a selectable theme
+PASS  rank badge is a circle
+PASS  journey: 60 levels across 10 worlds, ending in Ember Volcano and Sky Palace
+PASS  level 9 carries the No guide twist and shows it in the HUD
+PASS  three boosters offered in the HUD
+PASS  shield booster forgives a miss
+PASS  magnet booster snaps an off-centre landing to PERFECT
+PASS  slow-mo booster activates and tints the screen
+PASS  used boosters are disabled
+PASS  level 27 is windy: the sliding roll carries a gust
+PASS  daily challenge starts a 20-roll run with a twist
+PASS  challenge win pays 100 coins and a spin ticket, once a day
+PASS  lucky wheel opens with a free spin
+PASS  free spin banks a prize and keeps the tickets
+PASS  ticket spins use up the tickets, then the wheel locks
+PASS  achievement First tower pays out once
+PASS  style shop: buying a board and a trail applies them
+PASS  owned styles switch for free
+PASS  booster shop: buying a Shield costs 80 coins
+PASS  1.4 progress survives a restart
 PASS  screenshot run: level 9 cleared with 3 stars
 PASS  hero render produced
 PASS  no console errors, page errors or failed requests
 
-46/46 checks passed
+65/65 checks passed

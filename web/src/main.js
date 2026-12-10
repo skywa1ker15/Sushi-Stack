@@ -2,13 +2,15 @@ import * as game from './game.js';
 import * as audio from './audio.js';
 import { PIECES } from './models.js';
 import { save, persist, resetSave } from './save.js';
-import { WORLDS, LEVEL_COUNT, PER_WORLD, levelConfig, endlessConfig } from './levels.js';
+import { WORLDS, LEVEL_COUNT, PER_WORLD, levelConfig, endlessConfig, challengeConfig } from './levels.js';
+import { BOOSTS, TWISTS, BOARDS, TRAILS, WHEEL, pickSegment, ACHIEVEMENTS, CHALLENGE_REWARD, WORLD_REWARD } from './extras.js';
 import { THEMES, DYNAMIC, applyTheme } from './themes.js';
 import { dayKey, ensureMissions, missionText, missionIcon, missionDone, claimable, trackMissions, rankOf, rankInfo, CHEST, RANK_COINS } from './meta.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const REVIVE_COST = 30;
 const ENDLESS_AFTER = 3;
+const CHALLENGE_AFTER = 6;
 const DAILY = [20, 30, 40, 50, 60, 80, 150];
 const SCREENS = ['home', 'map', 'collection', 'missions'];
 
@@ -34,18 +36,18 @@ const ICON = {
   gift: svg('M3.500 8.500h17v3.500h-17zm1.500 5h6v7.500H6.500A1.500 1.500 0 015 19.500zm8 0h6v6a1.500 1.500 0 01-1.500 1.500H13zM12 8C10.500 3 5.500 4.500 7.500 8zm0 0c1.500-5 6.500-3.500 4.500 0z'),
   bolt: svg('M13.500 2L5 13.500h5.500L9.500 22 19 9.500h-5.500z'),
   tower: svg('M12 2.500l6.500 7.500h-4v4h-5v-4h-4zM6 16.500h12V21H6z'),
+  slow: svg('M12 2a10 10 0 100 20 10 10 0 000-20zm1 5v4.600l3.200 3.200-1.400 1.400L11 12.400V7z'),
+  shield: svg('M12 2l8 3v6c0 5-3.400 9.300-8 11-4.600-1.700-8-6-8-11V5z'),
+  magnet: svg('M4 3h5v9a3 3 0 006 0V3h5v9a8 8 0 01-16 0zm1.500 1.500v2h2v-2zm11 0v2h2v-2z'),
+  ticket: svg('M3 6h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z'),
+  trophy: svg('M7 3h10v2h3v3a4 4 0 01-4 4h-.300A5 5 0 0113 14.900V18h3v3H8v-3h3v-3.100A5 5 0 018.300 12H8a4 4 0 01-4-4V5h3zM6 7v1a2 2 0 001 1.700V7zm11 0v2.700A2 2 0 0018 8V7z'),
+  spin: svg('M12 2a10 10 0 100 20 10 10 0 000-20zm0 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z'),
+  wind: svg('M3 8h11a3 3 0 10-3-3h2a1 1 0 111 1H3zm0 4h15a3 3 0 11-3 3h2a1 1 0 101-1H3zm0 4h8v2H3z'),
+  calendar: svg('M6 2h2v2h8V2h2v2h2a1 1 0 011 1v15a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1h2zM5 10v9h14v-9z'),
 };
 
-// Scalloped "cookie" badge, one of the Material 3 Expressive shapes.
-const COOKIE = (() => {
-  let d = '';
-  for (let i = 0; i < 90; i++) {
-    const a = (i / 90) * Math.PI * 2, r = 10.5 + 1.15 * Math.cos(a * 9);
-    d += `${i ? 'L' : 'M'}${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
-  }
-  return `${d}Z`;
-})();
-const badge = (n, cls = '') => `<span class="rank-badge ${cls}"><svg viewBox="-12 -12 24 24"><path d="${COOKIE}"/></svg><b>${n}</b></span>`;
+// Round chef-rank badge.
+const badge = (n, cls = '') => `<span class="rank-badge ${cls}"><svg viewBox="-12 -12 24 24"><circle r="11.500"/><circle r="9.300"/></svg><b>${n}</b></span>`;
 const wavy = (p, cls = '') => `<div class="wavy ${cls}" style="--p:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%"><div><i></i></div><b></b></div>`;
 const starSvg = (on) => ICON.star.replace('<svg', `<svg class="${on ? 'on' : ''}"`);
 
@@ -56,6 +58,8 @@ let thumbs = {};
 let resetArmed = false;
 let tab = 'rolls';
 let dynamic = null;      // Material You colours handed over by Android 12+
+let spinning = false;
+let wheelRot = 0;
 
 // ---------- helpers ----------
 const unlockedPieces = () => PIECES.filter((p) => (p.unlock && p.unlock <= save.unlockedLevel) || save.owned.includes(p.id));
@@ -65,6 +69,36 @@ const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
 const worldOf = (n) => Math.min(WORLDS.length - 1, Math.floor((n - 1) / PER_WORLD));
 const currentWorld = () => worldOf(save.unlockedLevel);
 const endlessOpen = () => save.unlockedLevel > ENDLESS_AFTER;
+const challengeOpen = () => save.unlockedLevel > CHALLENGE_AFTER;
+const today = () => dayKey(new Date());
+const challengeDone = () => save.challenge.day === today() && save.challenge.done;
+const freeSpin = () => save.wheel.day !== today();
+const spinsLeft = () => (freeSpin() ? 1 : 0) + save.tickets;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const boardDef = () => BOARDS.find((b) => b.id === save.board) || BOARDS[0];
+const trailDef = () => TRAILS.find((t) => t.id === save.trail) || TRAILS[0];
+const applyStyle = () => game.setStyle(boardDef(), trailDef());
+const ownsStyle = (kind, d) => !d.price || save.styles.includes(`${kind}:${d.id}`);
+
+// ---------- achievements ----------
+function achValues() {
+  return {
+    pieces: save.stats.pieces, perfects: save.stats.perfects, combo: save.stats.bestCombo, stars: totalStars(), best: save.best,
+    worlds: WORLDS.filter((_, w) => save.stars[(w + 1) * PER_WORLD]).length, rolls: unlockedPieces().length,
+    spins: save.stats.spins, challenges: save.stats.challenges, rank: rankOf(save.xp),
+  };
+}
+const achReady = (v = achValues()) => ACHIEVEMENTS.filter((a) => !save.ach[a.id] && v[a.key] >= a.goal);
+const achTold = new Set();
+// Announces achievements the first time they become claimable.
+function announceAchievements() {
+  for (const a of achReady()) {
+    if (achTold.has(a.id)) continue;
+    achTold.add(a.id);
+    snack(`Achievement unlocked · ${a.name}`);
+    audio.sfx('achieve');
+  }
+}
 
 function haptic(p) {
   if (save.settings.haptics && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* unsupported */ } }
@@ -153,7 +187,7 @@ function toIdle() {
 
 function renderNav() {
   ensureMissions(endlessOpen());
-  const waiting = claimable();
+  const waiting = claimable() + achReady().length;
   const items = [['home', 'Home', ICON.home, dailyState().claimed ? '' : '<i class="badge"></i>'], ['map', 'Journey', ICON.map, ''], ['collection', 'Collection', ICON.rolls, ''], ['missions', 'Missions', ICON.target, waiting ? `<i class="badge num">${waiting}</i>` : '']];
   el.nav.innerHTML = items.map(([id, label, icon, extra]) => `<button class="nav-item ${screen === id ? 'on' : ''}" data-act="${id}"><span class="nav-ind">${icon}${extra}</span><span>${label}</span></button>`).join('');
 }
@@ -164,6 +198,7 @@ function renderHome() {
   const rk = rankInfo(save.xp);
   const lvl = Math.min(LEVEL_COUNT, save.unlockedLevel);
   const finished = (save.stars[LEVEL_COUNT] || 0) > 0;
+  const chOpen = challengeOpen(), chDone = challengeDone(), spins = spinsLeft();
   el.home.innerHTML = `
     <div class="appbar">
       <button class="rank-chip" data-act="missions" aria-label="Chef rank ${rk.rank}">${badge(rk.rank)}<span><b>${rk.title}</b>${wavy(rk.frac)}</span></button>
@@ -179,6 +214,10 @@ function renderHome() {
       <div class="group">
         <button class="btn tonal" data-act="endless" ${endless ? '' : 'disabled'}>${ICON.tower}<span>Endless<small>${endless ? `Best ${save.best}` : `Beat level ${ENDLESS_AFTER}`}</small></span></button>
         <button class="btn tertiary" data-act="daily">${ICON.gift}<span>Daily gift<small>${daily.claimed ? 'Back tomorrow' : 'Ready to claim!'}</small></span>${daily.claimed ? '' : '<i class="dot"></i>'}</button>
+      </div>
+      <div class="group mini">
+        <button class="btn tonal" data-act="challenge" ${chOpen ? '' : 'disabled'}>${ICON.calendar}<span>Challenge<small>${!chOpen ? `Beat level ${CHALLENGE_AFTER}` : chDone ? 'Done today' : `${TWISTS[challengeConfig(today(), save.unlockedLevel).twist].name} · +${CHALLENGE_REWARD}`}</small></span>${chOpen && !chDone ? '<i class="dot"></i>' : ''}</button>
+        <button class="btn tertiary" data-act="wheel">${ICON.spin}<span>Lucky spin<small>${freeSpin() ? 'Free spin!' : save.tickets ? plural(save.tickets, 'ticket') : 'Back tomorrow'}</small></span>${spins ? '<i class="dot"></i>' : ''}</button>
       </div>
     </div>`;
 }
@@ -240,6 +279,20 @@ function renderCollection() {
         <div class="swatch" style="background:${t.c.surface}"><i style="background:${t.c.primary}"></i><i style="background:${t.c['secondary-container']}"></i><i style="background:${t.c['tertiary-container']}"></i></div>
         <b>${t.name}</b><span>${t.desc}</span>${foot}</div>`;
     }).join('');
+  } else if (tab === 'style') {
+    const card = (kind, d, sw) => {
+      const on = save[kind] === d.id;
+      const foot = on ? `<div class="tag ok">${ICON.check}Applied</div>`
+        : ownsStyle(kind, d) ? `<button class="btn tonal" data-act="style" data-kind="${kind}" data-id="${d.id}">Apply</button>`
+          : `<button class="btn tertiary" data-act="style" data-kind="${kind}" data-id="${d.id}" ${save.coins >= d.price ? '' : 'disabled'}>${coinHtml(d.price)}</button>`;
+      return `<div class="tcard ${on ? 'on' : ''}">${sw}<b>${d.name}</b><span>${d.desc}</span>${foot}</div>`;
+    };
+    body = '<h3>Serving boards</h3>' + BOARDS.map((b) => card('board', b, `<div class="swatch board"><i style="background:${b.top};border-color:${b.tray}${b.glow ? `;box-shadow:0 0 12px ${b.glow}` : ''}"></i></div>`)).join('')
+      + '<h3>Drop trails</h3>' + TRAILS.map((t) => card('trail', t, `<div class="swatch trail" style="background:#3a2a5a">${[0, 1, 2, 3, 4].map((i) => `<i style="background:${t.colors[i % t.colors.length]}"></i>`).join('')}</div>`)).join('');
+  } else if (tab === 'boosts') {
+    body = BOOSTS.map((b) => `<div class="tcard"><div class="swatch boostico">${ICON[b.id]}</div><b>${b.name}</b><span>${b.desc}</span>
+      <div class="tag ok">Owned ×${save.boosts[b.id] || 0}</div>
+      <button class="btn tertiary" data-act="bbuy" data-id="${b.id}" ${save.coins >= b.price ? '' : 'disabled'}>${coinHtml(b.price)}</button></div>`).join('');
   } else {
     body = PIECES.map((p) => {
       const owned = save.owned.includes(p.id);
@@ -251,13 +304,13 @@ function renderCollection() {
       return `<div class="card ${open || p.price ? '' : 'locked'}"><img src="${thumbs[p.id]}" alt=""><b>${p.name}</b><span>${p.desc}</span>${foot}</div>`;
     }).join('');
   }
-  const tabBtn = (id, label, count) => `<button class="tab ${tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}">${label}<small>${count}</small></button>`;
+  const tabBtn = (id, label, count) => `<button class="tab ${tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}">${label}${count ? `<small>${count}</small>` : ''}</button>`;
   el.collection.innerHTML = `
     <div class="appbar">
       <h1>Collection</h1>
       <div class="chip">${coinHtml(save.coins)}</div>
     </div>
-    <div class="tabs">${tabBtn('rolls', 'Rolls', `${unlockedPieces().length}/${PIECES.length}`)}${tabBtn('themes', 'Themes', `${THEMES.filter((t) => totalStars() >= t.need).length}/${THEMES.length}`)}</div>
+    <div class="tabs four">${tabBtn('rolls', 'Rolls', `${unlockedPieces().length}/${PIECES.length}`)}${tabBtn('themes', 'Themes', `${THEMES.filter((t) => totalStars() >= t.need).length}/${THEMES.length}`)}${tabBtn('style', 'Style', '')}${tabBtn('boosts', 'Boosts', '')}</div>
     <div class="grid">${body}</div>`;
 }
 
@@ -279,6 +332,14 @@ function renderMissions() {
   const all = m.list.every((x) => x.claimed);
   const bonus = `<div class="bonus ${all && !m.chest ? 'ready' : ''}"><div class="m-ico">${ICON.gift}</div><div class="m-body"><b>Daily bonus</b><small>${m.chest ? 'Collected. See you tomorrow!' : 'Claim all three missions'}</small></div>${m.chest ? `<div class="tag ok">${ICON.check}Done</div>` : `<button class="btn filled" data-act="chest" ${all ? '' : 'disabled'}>${coinHtml(CHEST)}</button>`}</div>`;
   const stat = (v, label) => `<div><b>${v}</b><small>${label}</small></div>`;
+  const av = achValues();
+  const order = (a) => (save.ach[a.id] ? 2 : av[a.key] >= a.goal ? 0 : 1);
+  const achs = [...ACHIEVEMENTS].sort((a, b) => order(a) - order(b)).map((a) => {
+    const got = !!save.ach[a.id], done = av[a.key] >= a.goal;
+    const prize = `${coinHtml(a.coins)}${a.ticket ? `<span class="ticket-chip">+${a.ticket}${ICON.ticket}</span>` : ''}`;
+    const act = got ? `<div class="tag ok">${ICON.check}Done</div>` : done ? `<button class="btn filled" data-act="aclaim" data-id="${a.id}">${prize}</button>` : `<div class="tag">${prize}</div>`;
+    return `<div class="mission ach ${done ? 'done' : ''} ${got ? 'claimed' : ''}"><div class="m-ico">${ICON.trophy}</div><div class="m-body"><b>${a.name}</b>${wavy(Math.min(1, av[a.key] / a.goal))}<small>${a.desc} · ${Math.min(av[a.key], a.goal)} / ${a.goal}</small></div>${act}</div>`;
+  }).join('');
   el.missions.innerHTML = `
     <div class="appbar">
       <h1>Missions</h1>
@@ -288,6 +349,8 @@ function renderMissions() {
       <div class="rank-card">${badge(rk.rank, 'big')}<div><small>CHEF RANK ${rk.rank}</small><b>${rk.title}</b>${wavy(rk.frac)}<small>${rk.top ? 'Top rank reached' : `${rk.cur} / ${rk.need} XP · next rank +${RANK_COINS} coins`}</small></div></div>
       <h3>Daily missions<span>New in ${left}</span></h3>
       ${rows}${bonus}
+      <h3>Achievements<span>${ACHIEVEMENTS.filter((a) => save.ach[a.id]).length} / ${ACHIEVEMENTS.length}</span></h3>
+      ${achs}
       <h3>Your kitchen</h3>
       <div class="statgrid">${stat(save.stats.pieces, 'Rolls stacked')}${stat(save.stats.perfects, 'Perfect drops')}${stat(save.best, 'Best endless')}${stat(totalStars(), 'Stars')}${stat(save.streak, 'Win streak')}${stat(`${unlockedPieces().length}/${PIECES.length}`, 'Rolls found')}</div>
     </div>`;
@@ -299,7 +362,13 @@ function hud(S) {
   const cfg = S.cfg;
   if (!cfg) return;
   const endless = cfg.mode === 'endless';
-  $('hud-title').textContent = endless ? 'Endless' : `Level ${cfg.n}`;
+  $('hud-title').textContent = endless ? 'Endless' : cfg.title || `Level ${cfg.n}`;
+  const tw = $('hud-twist');
+  tw.classList.toggle('hidden', !cfg.twist);
+  if (cfg.twist) tw.innerHTML = `${ICON[cfg.twist === 'wind' ? 'wind' : cfg.twist === 'gold' ? 'star' : cfg.twist === 'turbo' ? 'bolt' : 'target']}<span>${TWISTS[cfg.twist].name}</span>`;
+  const active = { slow: S.slowT > 0, shield: S.shield, magnet: S.magnet > 0 };
+  $('hud-boosts').innerHTML = S.mode === 'play' ? BOOSTS.map((b) => `<button class="boost ${active[b.id] ? 'on' : ''}" data-act="boost" data-id="${b.id}" aria-label="${b.name}" ${active[b.id] || !save.boosts[b.id] ? 'disabled' : ''}>${ICON[b.id]}<b>${b.id === 'magnet' && S.magnet > 0 ? S.magnet : save.boosts[b.id] || 0}</b></button>`).join('') : '';
+  document.body.classList.toggle('slowmo', S.slowT > 0 && S.mode === 'play');
   const bar = $('hud-barwrap');
   bar.classList.toggle('hidden', endless);
   bar.style.setProperty('--p', endless ? '0%' : `${Math.min(100, (S.placed / cfg.target) * 100)}%`);
@@ -346,6 +415,14 @@ function startEndless() {
   begin(cfg, 'How high can you go?');
 }
 
+function startChallenge() {
+  if (!challengeOpen()) return;
+  const cfg = challengeConfig(today(), save.unlockedLevel);
+  cfg.pool = unlockedPieces();
+  newRun('challenge', 0);
+  begin(cfg, `Stack ${cfg.target} rolls!`);
+}
+
 function begin(cfg, msg) {
   closeModal();
   setWorld(cfg.world);
@@ -355,6 +432,7 @@ function begin(cfg, msg) {
   audio.sfx('start');
   el.hint.classList.toggle('hidden', save.tutorialDone);
   floatText(msg, window.innerWidth / 2, window.innerHeight * 0.34, 'big');
+  if (cfg.twist) setTimeout(() => { if (run && screen === 'game') floatText(`${TWISTS[cfg.twist].name}: ${TWISTS[cfg.twist].desc}`, window.innerWidth / 2, window.innerHeight * 0.44, 'twist'); }, 900);
 }
 
 // Banks whatever the run has earned since the last call: coins, stats, XP and mission progress.
@@ -366,6 +444,7 @@ function settle(r, extra = {}) {
   save.coins += Math.max(0, d.coins);
   save.stats.pieces += Math.max(0, d.placed);
   save.stats.perfects += Math.max(0, d.perfects);
+  save.stats.bestCombo = Math.max(save.stats.bestCombo, r.bestCombo);
   const rank0 = rankOf(save.xp);
   const xp = Math.max(0, Math.round(d.score / 10)) + (extra.xp || 0);
   save.xp += xp;
@@ -379,6 +458,7 @@ function settle(r, extra = {}) {
   const rankUp = rank1 > rank0 ? rank1 : 0;
   if (rankUp) save.coins += RANK_COINS * (rank1 - rank0);
   persist();
+  setTimeout(announceAchievements, 1200);
   return { xp, done, rankUp, rankCoins: RANK_COINS * (rank1 - rank0) };
 }
 
@@ -402,7 +482,31 @@ function progressRows(s) {
   return html;
 }
 
+function onChallengeWin(r) {
+  const first = !challengeDone();
+  if (first) {
+    save.coins += CHALLENGE_REWARD;
+    save.tickets += 1;
+    save.stats.challenges += 1;
+    save.challenge = { day: today(), done: true };
+  }
+  const s = settle(r, { win: true, xp: 30 });
+  document.body.classList.remove('fever', 'slowmo');
+  openModal('win', `
+    <h2>Challenge complete!</h2>
+    <div class="stats"><div>${r.score}<small>SCORE</small></div><div>${r.perfects}<small>PERFECTS</small></div><div>×${r.bestCombo}<small>BEST COMBO</small></div></div>
+    <div class="reward">+${r.coins + (first ? CHALLENGE_REWARD : 0)} <span class="ico coin"></span></div>
+    ${first ? `<div class="note up">${ICON.ticket}<span>Daily reward · +${CHALLENGE_REWARD} coins and a spin ticket</span></div>` : '<p class="fine">Today\'s reward is already collected. A new challenge arrives tomorrow.</p>'}
+    ${progressRows(s)}
+    <div class="col">
+      <button class="btn filled" data-act="wheel">Lucky spin</button>
+      <div class="group"><button class="btn tonal" data-act="retry">Replay</button><button class="btn tonal" data-act="home">Home</button></div>
+    </div>`);
+  setTimeout(() => audio.sfx('unlock'), 600);
+}
+
 function onWin(r) {
+  if (run.type === 'challenge') { onChallengeWin(r); return; }
   const n = run.n;
   const stars = r.livesLost === 0 && r.perfects >= Math.ceil(r.target / 3) ? 3 : r.livesLost <= 1 ? 2 : 1;
   const prev = save.stars[n] || 0;
@@ -415,8 +519,12 @@ function onWin(r) {
   save.stars[n] = Math.max(prev, stars);
   save.unlockedLevel = Math.max(before, Math.min(LEVEL_COUNT, n + 1));
   save.tutorialDone = true;
+  // first clear of a world's boss level: a bonus and a spin ticket
+  const w = worldOf(n);
+  const worldNew = n % PER_WORLD === 0 && !save.worldsDone.includes(w);
+  if (worldNew) { save.worldsDone.push(w); save.coins += WORLD_REWARD; save.tickets += 1; }
   const s = settle(r, { win: true, stars, xp: 15 + 5 * stars });
-  document.body.classList.remove('fever');
+  document.body.classList.remove('fever', 'slowmo');
   const fresh = save.unlockedLevel > before ? PIECES.filter((p) => p.unlock === save.unlockedLevel) : [];
   const endlessNew = before <= ENDLESS_AFTER && save.unlockedLevel > ENDLESS_AFTER;
   const starsNow = totalStars();
@@ -426,7 +534,8 @@ function onWin(r) {
     <h2>${last ? 'Sushi Master!' : `Level ${n} clear!`}</h2>
     <div class="stars-row">${[1, 2, 3].map((i) => starSvg(i <= stars)).join('')}</div>
     <div class="stats"><div>${r.score}<small>SCORE</small></div><div>${r.perfects}<small>PERFECTS</small></div><div>×${r.bestCombo}<small>BEST COMBO</small></div></div>
-    <div class="reward">+${r.coins + bonus} <span class="ico coin"></span>${streakBonus ? `<span class="chip streak small">${ICON.flame}<span>Streak +${streakBonus}</span></span>` : ''}</div>
+    <div class="reward">+${r.coins + bonus + (worldNew ? WORLD_REWARD : 0)} <span class="ico coin"></span>${streakBonus ? `<span class="chip streak small">${ICON.flame}<span>Streak +${streakBonus}</span></span>` : ''}</div>
+    ${worldNew ? `<div class="note up">${ICON.ticket}<span>${WORLDS[w].name} complete · +${WORLD_REWARD} coins and a spin ticket</span></div>` : ''}
     ${progressRows(s)}
     ${stars < 3 ? `<p class="fine">3 stars: lose no lives and land ${Math.ceil(r.target / 3)} perfects</p>` : ''}
     ${fresh.map((p) => `<div class="unlock"><img src="${thumbs[p.id]}" alt=""><div><small>NEW ROLL UNLOCKED</small>${p.name}</div></div>`).join('')}
@@ -442,11 +551,11 @@ function onWin(r) {
 
 function onLose(r) {
   const endless = run.type === 'endless';
-  if (!endless && !run.lost) { run.streakBefore = save.streak; save.streak = 0; }
+  if (run.type === 'level' && !run.lost) { run.streakBefore = save.streak; save.streak = 0; }
   run.lost = true;
   if (endless && r.placed > save.best) { save.best = r.placed; run.best = true; }
   const s = settle(r);
-  document.body.classList.remove('fever');
+  document.body.classList.remove('fever', 'slowmo');
   let head;
   if (endless) {
     const best = !!run.best;
@@ -467,7 +576,7 @@ function onLose(r) {
     ${progressRows(s)}
     <div class="col">
       ${canRevive ? `<button class="btn green" data-act="revive" ${save.coins >= REVIVE_COST ? '' : 'disabled'}><span>Continue<small>2 lives for ${REVIVE_COST} coins · you have ${save.coins}</small></span></button>` : ''}
-      <div class="group"><button class="btn filled" data-act="retry">Try again</button><button class="btn tonal" data-act="${endless ? 'home' : 'map'}">${endless ? 'Home' : 'Journey'}</button></div>
+      <div class="group"><button class="btn filled" data-act="retry">Try again</button><button class="btn tonal" data-act="${run.type === 'level' ? 'map' : 'home'}">${run.type === 'level' ? 'Journey' : 'Home'}</button></div>
     </div>`);
 }
 
@@ -527,6 +636,25 @@ function dailyModal() {
     </div>`);
 }
 
+function prizeHtml(seg) {
+  if (seg.type === 'coins') return `<span class="ico coin"></span>${seg.n}`;
+  return `${ICON[seg.id]}<small>+1</small>`;
+}
+
+function wheelModal(won) {
+  const free = freeSpin();
+  const segs = WHEEL.map((sg, i) => `<span style="transform:rotate(${i * 45 + 22.5}deg)"><b>${prizeHtml(sg)}</b></span>`).join('');
+  const label = spinning ? 'Spinning…' : free ? 'Free spin' : save.tickets ? `Spin · ${plural(save.tickets, 'ticket')}` : 'No spins left';
+  openModal('wheel', `<h2>Lucky wheel</h2>
+    <div class="wheel-wrap"><div class="wheel-pin"></div><div class="wheel" id="wheel" style="transform:rotate(${wheelRot}deg)">${segs}</div><div class="wheel-hub"></div></div>
+    ${won ? `<div class="reward prize">${won.type === 'coins' ? `+${won.n} <span class="ico coin"></span>` : `${ICON[won.id]} +1 ${BOOSTS.find((b) => b.id === won.id).name}`}</div>` : ''}
+    <div class="col">
+      <button class="btn filled" data-act="spin" ${spinning || !spinsLeft() ? 'disabled' : ''}>${label}</button>
+      <button class="btn text" data-act="close">Close</button>
+    </div>
+    <p class="fine">One free spin every day. Win tickets from world bosses, daily challenges and achievements.</p>`);
+}
+
 function reward(amount, sound) {
   audio.sfx(sound);
   haptic(40);
@@ -538,6 +666,7 @@ const ACTIONS = {
   home() { endRun(); closeModal(); toIdle(); show('home'); },
   map() { endRun(); closeModal(); toIdle(); show('map'); },
   collection() { if (run) return; tab = 'rolls'; show('collection'); },
+  challenge() { endRun(); startChallenge(); },
   missions() { if (run) return; show('missions'); },
   play() { startLevel(Math.min(LEVEL_COUNT, save.unlockedLevel)); },
   endless() { if (endlessOpen()) startEndless(); },
@@ -547,11 +676,11 @@ const ACTIONS = {
     if (!run) return;
     const { type, n } = run;
     endRun();
-    if (type === 'endless') startEndless(); else startLevel(n);
+    if (type === 'endless') startEndless(); else if (type === 'challenge') startChallenge(); else startLevel(n);
   },
   pause,
   resume() { closeModal(); game.setPaused(false); },
-  quit() { if (run && run.type === 'endless') ACTIONS.home(); else ACTIONS.map(); },
+  quit() { if (run && run.type !== 'level') ACTIONS.home(); else ACTIONS.map(); },
   revive() {
     if (!run || save.coins < REVIVE_COST || game.state().revived) return;
     save.coins -= REVIVE_COST;
@@ -563,7 +692,83 @@ const ACTIONS = {
   },
   settings: settingsModal,
   daily: dailyModal,
-  close() { closeModal(); if (screen === 'home') renderHome(); },
+  close() { closeModal(); if (screen === 'home') { renderHome(); renderNav(); } },
+  boost(t) {
+    const id = t.dataset.id;
+    if (!run || !(save.boosts[id] > 0) || !game.useBoost(id)) return;
+    save.boosts[id] -= 1;
+    persist();
+    hud(game.state());
+  },
+  wheel() {
+    if (run) { endRun(); closeModal(); toIdle(); show('home'); }
+    wheelModal();
+  },
+  spin() {
+    if (spinning || !spinsLeft()) return;
+    if (freeSpin()) save.wheel.day = today(); else save.tickets -= 1;
+    const i = pickSegment();
+    const seg = WHEEL[i];
+    // the prize is banked straight away, so closing the app mid-spin loses nothing
+    if (seg.type === 'coins') save.coins += seg.n; else save.boosts[seg.id] = (save.boosts[seg.id] || 0) + 1;
+    save.stats.spins += 1;
+    persist();
+    spinning = true;
+    const w = $('wheel');
+    const target = 360 * 6 - (i * 45 + 22.5) + (Math.random() - 0.5) * 30;
+    w.classList.add('go');
+    w.style.transform = `rotate(${target}deg)`;
+    for (let k = 0, at = 0; at < 3100; k++, at += 40 + k * k * 1.6) setTimeout(() => { if (modalKind === 'wheel') audio.sfx('tick'); }, at);
+    for (const b of el.card.querySelectorAll('button')) b.disabled = b.dataset.act === 'spin';
+    setTimeout(() => {
+      spinning = false;
+      wheelRot = ((target % 360) + 360) % 360;
+      audio.sfx('prize');
+      haptic([30, 40, 60]);
+      if (modalKind === 'wheel') wheelModal(seg);
+      else snack(seg.type === 'coins' ? `Lucky wheel · +${seg.n} coins` : `Lucky wheel · +1 ${BOOSTS.find((b) => b.id === seg.id).name}`);
+      announceAchievements();
+      if (screen === 'home') renderHome();
+      renderNav();
+    }, 3550);
+  },
+  aclaim(t) {
+    const a = ACHIEVEMENTS.find((x) => x.id === t.dataset.id);
+    if (!a || save.ach[a.id] || achValues()[a.key] < a.goal) return;
+    save.ach[a.id] = 1;
+    save.coins += a.coins;
+    save.tickets += a.ticket;
+    persist();
+    reward(a.coins, 'achieve');
+    renderMissions();
+    renderNav();
+  },
+  bbuy(t) {
+    const b = BOOSTS.find((x) => x.id === t.dataset.id);
+    if (!b || save.coins < b.price) return;
+    save.coins -= b.price;
+    save.boosts[b.id] = (save.boosts[b.id] || 0) + 1;
+    persist();
+    audio.sfx('buy');
+    haptic(40);
+    renderCollection();
+  },
+  style(t) {
+    const kind = t.dataset.kind === 'trail' ? 'trail' : 'board';
+    const d = (kind === 'trail' ? TRAILS : BOARDS).find((x) => x.id === t.dataset.id);
+    if (!d) return;
+    if (!ownsStyle(kind, d)) {
+      if (save.coins < d.price) return;
+      save.coins -= d.price;
+      save.styles.push(`${kind}:${d.id}`);
+    }
+    save[kind] = d.id;
+    persist();
+    applyStyle();
+    audio.sfx('buy');
+    haptic(30);
+    renderCollection();
+  },
   toggle(t) {
     const k = t.dataset.key;
     save.settings[k] = !save.settings[k];
@@ -581,6 +786,7 @@ const ACTIONS = {
     resetSave();
     audio.applySettings();
     useTheme();
+    applyStyle();
     closeModal();
     setWorld(currentWorld());
     game.startIdle(unlockedPieces());
@@ -607,7 +813,7 @@ const ACTIONS = {
     haptic(40);
     renderCollection();
   },
-  tab(t) { tab = t.dataset.tab === 'themes' ? 'themes' : 'rolls'; renderCollection(); },
+  tab(t) { tab = ['themes', 'style', 'boosts'].includes(t.dataset.tab) ? t.dataset.tab : 'rolls'; renderCollection(); },
   theme(t) {
     const d = themeDef(t.dataset.id);
     if (!d || totalStars() < d.need) return;
@@ -690,9 +896,11 @@ useTheme();
 game.init($('c'), { hud, float: floatText, flash, win: onWin, lose: onLose, haptic });
 if (!save.settings.hq) game.setQuality(0);
 thumbs = game.makeThumbs(200);
+applyStyle();
 setWorld(currentWorld());
+for (const a of achReady()) achTold.add(a.id);
 game.startIdle(unlockedPieces());
 show('home');
 if (save.tutorialDone && !dailyState().claimed) dailyModal();
 
-window.__sushi = { game, save, startLevel, startEndless, thumbs, version: VERSION };
+window.__sushi = { game, save, startLevel, startEndless, startChallenge, thumbs, version: VERSION };
