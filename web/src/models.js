@@ -9,33 +9,126 @@ export const PAL = {
   ink: '#4a332b', cream: '#fff5e6', blush: '#ff9db0', gold: '#ffd257',
 };
 
+function texture(draw, size = 256, data = false) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  if (!data) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+function seeded(seed) {
+  let a = seed;
+  return () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+}
+
+// Soft lumps and thumb dents: the hand-modelled clay surface shared by every matte material.
+let clayBumpTex = null;
+function clayBump() {
+  return clayBumpTex || (clayBumpTex = texture((g, s) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, s, s);
+    const rnd = seeded(5);
+    for (let i = 0; i < 420; i++) {
+      const x = rnd() * s, y = rnd() * s, r = 6 + rnd() * 26, up = rnd() < 0.5;
+      for (const [ox, oy] of [[0, 0], [s, 0], [-s, 0], [0, s], [0, -s]]) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        gr.addColorStop(0, up ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)');
+        gr.addColorStop(1, up ? 'rgba(255,255,255,0)' : 'rgba(0,0,0,0)');
+        g.fillStyle = gr;
+        g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
+  }, 256, true));
+}
+
 const clayMats = {};
 export function clay(color, extra) {
   const key = color + (extra ? JSON.stringify(extra) : '');
-  return clayMats[key] || (clayMats[key] = new THREE.MeshStandardMaterial({ color, roughness: 0.88, ...extra }));
+  return clayMats[key] || (clayMats[key] = new THREE.MeshStandardMaterial({ color, roughness: 0.82, bumpMap: clayBump(), bumpScale: 0.9, ...extra }));
 }
 
-function texture(draw) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  draw(c.getContext('2d'), 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+// Sushi rice: packed grains you can see and feel, with a soft sheen at grazing angles.
+let riceMat = null;
+function rice() {
+  if (riceMat) return riceMat;
+  const grains = (g, s, bump) => {
+    g.fillStyle = bump ? '#6a6a6a' : '#f6ecd9';
+    g.fillRect(0, 0, s, s);
+    const rnd = seeded(11);
+    for (let i = 0; i < 900; i++) {
+      const x = rnd() * s, y = rnd() * s, a = rnd() * Math.PI, rx = (9 + rnd() * 5) * (s / 512), ry = rx * 0.48;
+      for (const [ox, oy] of [[0, 0], [s, 0], [-s, 0], [0, s], [0, -s]]) {
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rx, ry, a, 0, Math.PI * 2);
+        if (bump) {
+          const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rx);
+          gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#9a9a9a');
+          g.fillStyle = gr;
+        } else g.fillStyle = i % 5 ? '#fffdf6' : '#fff6e6';
+        g.fill();
+        if (!bump) { g.strokeStyle = 'rgba(206,186,154,0.5)'; g.lineWidth = s / 400; g.stroke(); }
+      }
+    }
+  };
+  const map = texture((g, s) => grains(g, s, false), 512);
+  const bumpMap = texture((g, s) => grains(g, s, true), 512, true);
+  map.repeat.set(1.6, 1.6); bumpMap.repeat.set(1.6, 1.6);
+  riceMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', map, bumpMap, bumpScale: 2.2, roughness: 0.78, sheen: 0.7, sheenColor: new THREE.Color('#fff4e0'), sheenRoughness: 0.45 });
+  return riceMat;
+}
+
+// Toasted nori: dark, slightly crinkled, with a dry satin gloss.
+let noriMat = null;
+function nori() {
+  if (noriMat) return noriMat;
+  const draw = (bump) => (g, s) => {
+    g.fillStyle = bump ? '#707070' : '#33342f';
+    g.fillRect(0, 0, s, s);
+    const rnd = seeded(23);
+    for (let i = 0; i < 2600; i++) {
+      const v = rnd();
+      g.fillStyle = bump ? (v < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)') : (v < 0.5 ? 'rgba(86,92,74,0.55)' : 'rgba(18,18,16,0.5)');
+      g.beginPath();
+      g.ellipse(rnd() * s, rnd() * s, 1 + rnd() * 3.5, 1 + rnd() * 2, rnd() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+  const map = texture(draw(false), 256), bumpMap = texture(draw(true), 256, true);
+  map.repeat.set(3, 1.5); bumpMap.repeat.set(3, 1.5);
+  noriMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', map, bumpMap, bumpScale: 1.4, roughness: 0.5, sheen: 0.5, sheenColor: new THREE.Color('#7f9a6a'), sheenRoughness: 0.5 });
+  return noriMat;
 }
 
 // Soft diagonal stripes, like the marbling on a slice of salmon.
 function stripeTex(base, line, { width = 12, gap = 44, angle = 0.5 } = {}) {
   return texture((g, s) => {
+    const k = s / 256;
+    // a little colour depth across the slice, then feathered fat lines
+    const gr = g.createLinearGradient(0, 0, s, s);
+    gr.addColorStop(0, base); gr.addColorStop(0.5, line); gr.addColorStop(0.5001, base); gr.addColorStop(1, base);
     g.fillStyle = base;
     g.fillRect(0, 0, s, s);
+    g.globalAlpha = 0.12;
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+    g.globalAlpha = 1;
     g.translate(s / 2, s / 2);
     g.rotate(angle);
     g.strokeStyle = line;
-    g.lineWidth = width;
     g.lineCap = 'round';
-    for (let x = -s; x <= s; x += gap) { g.beginPath(); g.moveTo(x, -s); g.lineTo(x, s); g.stroke(); }
-  });
+    for (const [w, a, blur] of [[width * 1.9, 0.35, 5], [width, 0.95, 1.2]]) {
+      if ('filter' in g) g.filter = `blur(${blur * k}px)`;
+      g.globalAlpha = a;
+      g.lineWidth = w * k;
+      for (let x = -s; x <= s; x += gap * k) { g.beginPath(); g.moveTo(x, -s); g.bezierCurveTo(x + 5 * k, -s / 3, x - 5 * k, s / 3, x, s); g.stroke(); }
+    }
+    if ('filter' in g) g.filter = 'none';
+    g.globalAlpha = 1;
+  }, 512);
 }
 
 function dotTex(base, colors, n, r) {
@@ -56,13 +149,15 @@ function dotTex(base, colors, n, r) {
 let M = null;
 function mats() {
   if (M) return M;
-  const map = (t, extra) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, ...extra });
+  // fresh fish: a thin wet coat over soft flesh
+  const map = (t, extra) => new THREE.MeshPhysicalMaterial({ map: t, roughness: 0.55, clearcoat: 0.55, clearcoatRoughness: 0.28, sheen: 0.3, sheenColor: new THREE.Color('#ffffff'), bumpMap: clayBump(), bumpScale: 0.5, ...extra });
+  const jewel = (color, emissive) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08, emissive, emissiveIntensity: 0.3 });
   M = {
     salmon: map(stripeTex(PAL.salmon, '#fdd0ab')),
     tuna: map(stripeTex(PAL.tuna, '#f88fa0', { width: 7, gap: 52 })),
     ebi: map(stripeTex('#fde3da', PAL.ebi, { width: 22, gap: 50, angle: 0 })),
     tamago: map(stripeTex(PAL.tamago, '#f2bf3c', { width: 5, gap: 60, angle: Math.PI / 2 })),
-    unagi: map(stripeTex(PAL.unagi, '#7c4526', { width: 9, gap: 46, angle: 0.25 }), { roughness: 0.45 }),
+    unagi: map(stripeTex(PAL.unagi, '#7c4526', { width: 9, gap: 46, angle: 0.25 }), { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12 }),
     avocado: map(stripeTex(PAL.avocado, '#93b84a', { width: 10, gap: 40, angle: 0 })),
     rainbow: map(texture((g, s) => {
       const cols = [PAL.tuna, PAL.salmon, '#fff0df', PAL.avocado, PAL.salmon, PAL.tuna, '#fff0df', PAL.avocado];
@@ -72,11 +167,11 @@ function mats() {
     sesame: map(dotTex(PAL.rice, ['#57443a', '#e8c88f'], 110, 5)),
     ika: map(stripeTex('#fdfaf4', '#e9e1d4', { width: 4, gap: 22, angle: 0.8 })),
     tako: map(stripeTex('#fbeef1', '#c9668e', { width: 16, gap: 128, angle: Math.PI / 2 })),
-    saba: map(stripeTex('#9db9cf', '#edf4f8', { width: 9, gap: 34, angle: 0.9 }), { roughness: 0.5 }),
+    saba: map(stripeTex('#9db9cf', '#edf4f8', { width: 9, gap: 34, angle: 0.9 }), { roughness: 0.35, clearcoat: 0.9, metalness: 0.15 }),
     wagyu: map(stripeTex('#dc5570', '#ffdfe2', { width: 5, gap: 20, angle: 0.7 })),
-    caviar: clay('#2b2b36', { roughness: 0.2 }),
-    roe: clay(PAL.roe, { roughness: 0.25, emissive: '#c23a10', emissiveIntensity: 0.25 }),
-    gold: clay(PAL.gold, { roughness: 0.35, metalness: 0.25, emissive: '#b9820a', emissiveIntensity: 0.4 }),
+    caviar: jewel('#23232e', '#0a0a18'),
+    roe: jewel(PAL.roe, '#c23a10'),
+    gold: new THREE.MeshStandardMaterial({ color: '#ffcf5a', roughness: 0.24, metalness: 1, emissive: '#b9820a', emissiveIntensity: 0.25, bumpMap: clayBump(), bumpScale: 0.4 }),
   };
   return M;
 }
@@ -141,7 +236,7 @@ function geos() {
 // Kawaii face on the +Z side. `depth(x)` gives the surface z at a horizontal offset.
 function face(g, { y, depth, dark = true, spread = 0.2, smile = true, smileZ }) {
   const q = geos();
-  const feat = clay(dark ? PAL.ink : PAL.cream);
+  const feat = clay(dark ? PAL.ink : PAL.cream, { roughness: 0.18 });   // glossy eyes catch the light
   for (const sx of [-1, 1]) {
     const ex = sx * spread;
     const eye = mesh(q.eye, feat, ex, y, depth(ex) - 0.012);
@@ -177,10 +272,10 @@ function flakes(g, y) {
 function nigiri({ top, band, tail, flatTop, leaf, boxy, flake }) {
   const q = geos();
   const g = new THREE.Group();
-  g.add(boxy ? mesh(q.riceBox, clay(PAL.rice), 0, 0.23, 0) : mesh(q.rice, clay(PAL.rice), 0, 0.26, 0));
+  g.add(boxy ? mesh(q.riceBox, rice(), 0, 0.23, 0) : mesh(q.rice, rice(), 0, 0.26, 0));
   if (leaf) g.add(mesh(q.leaf, clay('#7cc86a'), 0, 0.47, 0));
   g.add(mesh(flatTop ? q.slab : drape(), top, 0, 0.56, 0));
-  if (band) g.add(mesh(q.band, clay(PAL.nori), 0, 0.37, 0));
+  if (band) g.add(mesh(q.band, nori(), 0, 0.37, 0));
   if (flake) flakes(g, 0.72);
   if (tail) {
     for (const z of [-0.16, 0.16]) {
@@ -199,7 +294,7 @@ function inari() {
   const q = geos();
   const g = new THREE.Group();
   g.add(mesh(q.pouch, clay('#e0a455'), 0, 0.31, 0));
-  g.add(mesh(q.pouchRice, clay(PAL.rice), 0, 0.62, 0));
+  g.add(mesh(q.pouchRice, rice(), 0, 0.62, 0));
   for (const [x, z] of [[-0.2, 0.05], [0.05, -0.08], [0.25, 0.06]]) g.add(mesh(q.bit, clay(PAL.ink), x, 0.69, z));
   face(g, { y: 0.29, depth: flat(0.43), dark: true });
   return g;
@@ -208,7 +303,7 @@ function inari() {
 function temari(top) {
   const q = geos();
   const g = new THREE.Group();
-  const ball = mesh(q.ball, clay(PAL.rice), 0, 0.35, 0);
+  const ball = mesh(q.ball, rice(), 0, 0.35, 0);
   ball.scale.y = 0.585;
   g.add(ball);
   const cap = mesh(q.cap, top, 0, 0.35, 0);
@@ -233,8 +328,8 @@ function fillings(g, r, y, colors) {
 
 function maki({ r, fill, wrap, dark = false }) {
   const g = new THREE.Group();
-  g.add(mesh(roundCyl(r, 0.62, 0.09), wrap || clay(PAL.nori)));
-  g.add(mesh(roundCyl(+(r * 0.84).toFixed(3), 0.06, 0.03), clay(PAL.rice), 0, 0.59, 0));
+  g.add(mesh(roundCyl(r, 0.62, 0.09), wrap || nori()));
+  g.add(mesh(roundCyl(+(r * 0.84).toFixed(3), 0.06, 0.03), rice(), 0, 0.59, 0));
   fillings(g, r, 0.6, fill);
   face(g, { y: 0.3, depth: round(r, r), dark });
   return g;
@@ -247,7 +342,7 @@ function insideOut({ r, wrap, fill, top, tempura }) {
     g.add(mesh(roundCyl(r, 0.14, 0.07), top, 0, 0.57, 0));
     for (let i = -1; i <= 1; i++) { const p = mesh(geos().pearl, mats().roe, i * 0.2, 0.74, 0.02 * i); p.scale.setScalar(0.75); g.add(p); }
   } else {
-    g.add(mesh(roundCyl(+(r * 0.6).toFixed(3), 0.05, 0.02), clay(PAL.nori), 0, 0.59, 0));
+    g.add(mesh(roundCyl(+(r * 0.6).toFixed(3), 0.05, 0.02), nori(), 0, 0.59, 0));
     fillings(g, r * 0.62, 0.6, fill);
   }
   if (tempura) {
@@ -263,7 +358,7 @@ function insideOut({ r, wrap, fill, top, tempura }) {
 function gunkan(kind) {
   const q = geos();
   const g = new THREE.Group();
-  const body = mesh(roundCyl(0.6, 0.52, 0.09), clay(PAL.nori));
+  const body = mesh(roundCyl(0.6, 0.52, 0.09), nori());
   body.scale.set(1.2, 1, 0.85);
   g.add(body);
   let a = 3;

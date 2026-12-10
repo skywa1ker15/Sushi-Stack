@@ -1,5 +1,11 @@
 // 3D scene + stacking gameplay.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PIECES, buildPiece } from './models.js';
 import { buildEnv, FRAME_YAW } from './env.js';
 import { patternsFor } from './levels.js';
@@ -22,7 +28,38 @@ const SQ = Math.SQRT1_2;
 const LIFT = 0.5;                         // aim a little above the tower top so the sky shows
 const CONFETTI = ['#ff7a9a', '#ffd257', '#7be0a8', '#7cc4ff', '#c9a0ff', '#ffffff'];
 
-let renderer, scene, camera, hemi, sun, canvas, tower, frameGroup, marker, env = null, cb = {};
+let renderer, scene, camera, hemi, sun, rim, canvas, tower, frameGroup, marker, env = null, cb = {};
+let composer = null, bloom = null, finish = null, envTex = null, skyTex = null, skyStops = null, skyProgress = 0;
+// Render quality: 2 = bloom + depth blur + grading, 1 = depth blur + grading, 0 = plain (slow devices).
+let tier = 2, adaptive = true, slowT = 0, slowN = 0;
+const SKY_SPAN = 0.3125;                  // share of the sky gradient on screen at once
+
+// Finishing pass: miniature-style blur above and below the tower, gentle saturation lift and a vignette.
+const FinishShader = {
+  uniforms: { tDiffuse: { value: null }, px: { value: new THREE.Vector2() }, blur: { value: 0 }, vig: { value: 0.55 }, sat: { value: 1.08 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 px; uniform float blur; uniform float vig; uniform float sat; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      float a = smoothstep(0.25, 0.55, abs(vUv.y - 0.38)) * blur;
+      if (a > 0.01) {
+        vec2 r = px * a;
+        c += texture2D(tDiffuse, vUv + r * vec2(1.0, 0.0)) + texture2D(tDiffuse, vUv + r * vec2(-1.0, 0.0))
+           + texture2D(tDiffuse, vUv + r * vec2(0.0, 1.0)) + texture2D(tDiffuse, vUv + r * vec2(0.0, -1.0))
+           + texture2D(tDiffuse, vUv + r * vec2(0.7, 0.7)) + texture2D(tDiffuse, vUv + r * vec2(-0.7, 0.7))
+           + texture2D(tDiffuse, vUv + r * vec2(0.7, -0.7)) + texture2D(tDiffuse, vUv + r * vec2(-0.7, -0.7))
+           + texture2D(tDiffuse, vUv + r * vec2(0.5, 0.0)) + texture2D(tDiffuse, vUv + r * vec2(-0.5, 0.0))
+           + texture2D(tDiffuse, vUv + r * vec2(0.0, 0.5)) + texture2D(tDiffuse, vUv + r * vec2(0.0, -0.5));
+        c /= 13.0;
+      }
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb = mix(vec3(l), c.rgb, sat);
+      vec2 q = vUv - 0.5;
+      c.rgb *= 1.0 - vig * dot(q, q);
+      gl_FragColor = c;
+    }`,
+};
 let W = 1, H = 1, camDist = 17, lastT = 0;
 const cam = { x: 0, y: 1.5, z: 0, d: 10, yaw: YAW0, shake: 0 };
 const v3 = new THREE.Vector3();
@@ -89,7 +126,8 @@ class Particles {
     this.geo = new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4));
-    this.points = new THREE.Points(this.geo, new THREE.PointsMaterial({ size, map: tex, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.01 }));
+    this.points = new THREE.Points(this.geo, new THREE.PointsMaterial({ size, map: tex, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.01, fog: false }));
+    this.points.material.color.setScalar(2.4);   // slightly over-bright so sparkles pick up bloom
     this.points.frustumCulled = false;
   }
 
@@ -176,20 +214,37 @@ export function init(canvasEl, callbacks) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.15;
   scene = new THREE.Scene();
+  // soft studio reflections for the glossy fish, roe and gold
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+  scene.environment = envTex;
+  scene.fog = new THREE.Fog(0xffffff, 30, 80);
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 4; skyCanvas.height = 512;
+  skyTex = new THREE.CanvasTexture(skyCanvas);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  skyTex.repeat.set(1, SKY_SPAN);
+  scene.background = skyTex;
   camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 220);
 
   hemi = new THREE.HemisphereLight(0xffffff, 0xf2cfa8, 1.75);
   scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff1dc, 1.9);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
-  sc.left = -8; sc.right = 8; sc.top = 8; sc.bottom = -8; sc.near = 1; sc.far = 70;
-  sun.shadow.bias = -0.0006;
+  sc.left = -6; sc.right = 6; sc.top = 6; sc.bottom = -6; sc.near = 1; sc.far = 70;
+  sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = 4;
+  sun.shadow.radius = 5;
   scene.add(sun, sun.target);
+  // coloured back light: a soft rim that lifts the tower off the background
+  rim = new THREE.DirectionalLight(0xffffff, 1.5);
+  scene.add(rim, rim.target);
 
   tower = new THREE.Group();
   scene.add(tower);
@@ -232,29 +287,99 @@ export function init(canvasEl, callbacks) {
   marker.visible = false;
   scene.add(marker);
 
+  setupPost();
   setWorld(0);
   resize();
   window.addEventListener('resize', resize);
   requestAnimationFrame(frame);
 }
 
-let worldNow = -1;
+function setupPost() {
+  const ext = renderer.extensions;
+  if (!renderer.capabilities.isWebGL2 || !(ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'))) { tier = 0; adaptive = false; return; }
+  try { const t = +localStorage.getItem('sushi-stack-gfx'); if (t >= 0 && t <= 2 && localStorage.getItem('sushi-stack-gfx') !== null) tier = t; } catch (e) { /* no storage */ }
+  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, target);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.25, 0.55, 1.4);
+  composer.addPass(bloom);
+  finish = new ShaderPass(FinishShader);
+  composer.addPass(finish);
+  composer.addPass(new OutputPass());
+}
+
+// Quality can be forced (settings, screenshots); otherwise it steps down on its own when frames run slow.
+export function setQuality(t, auto = false) {
+  tier = composer ? Math.max(0, Math.min(2, t)) : 0;
+  adaptive = auto && !!composer;
+  slowT = 0; slowN = 0;
+  if (renderer) resize();
+}
+export const quality = () => tier;
+
+function watchFrameRate(raw) {
+  if (!adaptive || tier === 0 || raw > 0.25 || S.paused) return;
+  slowT += raw; slowN++;
+  if (slowN < 90) return;
+  const avg = slowT / slowN;
+  slowT = 0; slowN = 0;
+  if (avg > 0.027) {
+    tier--;
+    try { localStorage.setItem('sushi-stack-gfx', String(tier)); } catch (e) { /* no storage */ }
+    resize();
+  }
+}
+
+const cA = new THREE.Color(), cB = new THREE.Color();
+function skyColor(v) {
+  const n = skyStops.length - 1, f = Math.max(0, Math.min(0.9999, v)) * n, i = Math.floor(f);
+  return cA.set(skyStops[i]).lerp(cB.set(skyStops[i + 1]), f - i);
+}
+
+// The sky is a tall gradient; the view slides up it as the tower grows.
+export function setSky(stops) {
+  skyStops = stops;
+  const g = skyTex.image.getContext('2d');
+  const gr = g.createLinearGradient(0, 512, 0, 0);
+  stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c));
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 4, 512);
+  skyTex.needsUpdate = true;
+}
+export function setProgress(p) { skyProgress = Math.max(0, Math.min(1, p)); }
+
+let worldNow = -1, skyNow = 0;
 export function setWorld(w, petal) {
   if (petal && petalMat) petalMat.color.set(petal);
+  if (petal && rim) rim.color.set(petal).lerp(cB.set(0xffffff), 0.35);
   if (w === worldNow) return;
   worldNow = w;
   if (env) scene.remove(env.group);
   env = buildEnv(w);
   scene.add(env.group);
-  hemi.color.set(env.hemi[0]); hemi.groundColor.set(env.hemi[1]); hemi.intensity = env.hemi[2];
-  sun.color.set(env.sun[0]); sun.intensity = env.sun[1];
+  hemi.color.set(env.hemi[0]); hemi.groundColor.set(env.hemi[1]); hemi.intensity = env.hemi[2] * 0.34;
+  sun.color.set(env.sun[0]); sun.intensity = env.sun[1] * 0.9;
+  scene.environmentIntensity = env.night ? 0.27 : 0.3;
+  rim.intensity = env.night ? 2.2 : 1.3;
+  if (bloom) bloom.strength = env.night ? 0.42 : 0.25;
 }
 
 function resize() {
   W = window.innerWidth || 1;
   H = window.innerHeight || 1;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const dpr = Math.min(window.devicePixelRatio || 1, tier === 2 ? 2 : 1.5);
+  renderer.setPixelRatio(dpr);
   renderer.setSize(W, H, false);
+  if (composer) {
+    composer.setPixelRatio(dpr);
+    composer.setSize(W, H);
+    bloom.enabled = tier === 2;
+    bloom.resolution.set(W * dpr * 0.5, H * dpr * 0.5);
+    finish.uniforms.px.value.set(1 / W, 1 / H);
+    finish.uniforms.blur.value = Math.min(W, H) * 0.008;
+  }
+  const sm = tier === 0 ? 1024 : 2048;
+  if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   camera.aspect = W / H;
   camera.updateProjectionMatrix();
   camDist = Math.min(18, Math.max(8, 2.6 / (TAN * camera.aspect)));
@@ -262,10 +387,15 @@ function resize() {
 
 function studio() {
   const sc = new THREE.Scene();
-  sc.add(new THREE.HemisphereLight(0xffffff, 0xf0d8c4, 1.9));
-  const dl = new THREE.DirectionalLight(0xffffff, 1.9);
+  sc.environment = envTex;
+  sc.environmentIntensity = 0.6;
+  sc.add(new THREE.HemisphereLight(0xffffff, 0xf0d8c4, 1.45));
+  const dl = new THREE.DirectionalLight(0xffffff, 2.1);
   dl.position.set(2, 6, 5);
   sc.add(dl);
+  const back = new THREE.DirectionalLight(0xffe6d0, 1.2);
+  back.position.set(-3, 4, -5);
+  sc.add(back);
   return sc;
 }
 
@@ -714,15 +844,27 @@ function updateCamera(dt) {
   sun.position.set(cam.x - 0.7, Math.max(cam.y + 12, S.topY + 6), cam.z + 6.3);
   sun.target.position.set(cam.x, cam.y - 1, cam.z);
   sun.target.updateMatrixWorld();
+  rim.position.set(cam.x - 5, cam.y + 5, cam.z - 7);
+  rim.target.position.set(cam.x, cam.y - 0.5, cam.z);
+  rim.target.updateMatrixWorld();
+  if (skyStops) {
+    skyNow += (skyProgress - skyNow) * (1 - Math.exp(-dt * 1.6));
+    const o = skyNow * (1 - SKY_SPAN);
+    skyTex.offset.y = o;
+    scene.fog.color.copy(skyColor(o + SKY_SPAN * 0.5));
+  }
   env.update(S.time, (cam.x - cam.z) * SQ, cam.y);
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.033, Math.max(0, (now - lastT) / 1000));
+  const raw = Math.max(0, (now - lastT) / 1000);
+  const dt = Math.min(0.033, raw);
   lastT = now;
   if (!S.render) return;
+  watchFrameRate(raw);
   if (!S.paused) update(dt);
   updateCamera(S.paused ? 0 : dt);
-  renderer.render(scene, camera);
+  if (composer && tier > 0) composer.render(dt);
+  else renderer.render(scene, camera);
 }

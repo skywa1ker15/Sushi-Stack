@@ -6,7 +6,7 @@ import { WORLDS, LEVEL_COUNT, PER_WORLD, levelConfig, endlessConfig } from './le
 import { THEMES, DYNAMIC, applyTheme } from './themes.js';
 import { dayKey, ensureMissions, missionText, missionIcon, missionDone, claimable, trackMissions, rankOf, rankInfo, CHEST, RANK_COINS } from './meta.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const REVIVE_COST = 30;
 const ENDLESS_AFTER = 3;
 const DAILY = [20, 30, 40, 50, 60, 80, 150];
@@ -85,6 +85,8 @@ function setWorld(w, progress = 0) {
   document.documentElement.style.setProperty('--sky', `linear-gradient(to top, ${world.sky.join(', ')})`);
   document.body.style.backgroundPosition = `50% ${100 - progress * 100}%`;
   game.setWorld(w, world.petal);
+  game.setSky(world.sky);
+  game.setProgress(progress);
   audio.setWorld(w);
 }
 
@@ -321,6 +323,7 @@ function hud(S) {
   document.body.classList.toggle('fever', fever && S.mode === 'play');
   const progress = endless ? Math.min(1, S.placed / 60) : S.placed / cfg.target;
   document.body.style.backgroundPosition = `50% ${100 - progress * 100}%`;
+  game.setProgress(progress);
 }
 
 // ---------- runs ----------
@@ -499,7 +502,7 @@ function pause() {
 function settingsModal() {
   const t = (key, label) => `<button class="toggle ${save.settings[key] ? 'on' : ''}" data-act="toggle" data-key="${key}" role="switch" aria-checked="${!!save.settings[key]}"><span>${label}</span><i class="switch"></i></button>`;
   openModal('settings', `<h2>Settings</h2>
-    <div class="list">${t('sfx', 'Sound effects')}${t('music', 'Music')}${t('haptics', 'Vibration')}</div>
+    <div class="list">${t('sfx', 'Sound effects')}${t('music', 'Music')}${t('haptics', 'Vibration')}${t('hq', 'High-quality graphics')}</div>
     <p class="fine">Sushi Stack works fully offline and collects no personal data. Your progress is stored only on this device.</p>
     <div class="col">
       <button class="btn text danger" data-act="reset">${resetArmed ? 'Tap again to erase everything' : 'Reset progress'}</button>
@@ -567,6 +570,10 @@ const ACTIONS = {
     persist();
     audio.applySettings();
     if (k === 'haptics') haptic(30);
+    if (k === 'hq') {
+      if (save.settings.hq) { try { localStorage.removeItem('sushi-stack-gfx'); } catch (e) { /* no storage */ } }
+      game.setQuality(save.settings.hq ? 2 : 0, save.settings.hq);
+    }
     settingsModal();
   },
   reset() {
@@ -681,6 +688,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) windo
 // ---------- boot ----------
 useTheme();
 game.init($('c'), { hud, float: floatText, flash, win: onWin, lose: onLose, haptic });
+if (!save.settings.hq) game.setQuality(0);
 thumbs = game.makeThumbs(200);
 setWorld(currentWorld());
 game.startIdle(unlockedPieces());

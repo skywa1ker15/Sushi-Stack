@@ -21,7 +21,8 @@ FEATURES
 • PERFECT combos, lucky golden pieces and bonus lives
 • Earn up to 3 stars on every level
 • Daily gifts with a 7-day streak
-• Juicy 3D graphics, satisfying sounds and haptics
+• Gorgeous 3D graphics: glossy fish, grainy rice, soft shadows and a dreamy miniature look
+• Satisfying sounds and haptics
 • Plays offline. No ads. No accounts. No data collected.
 
 Slide. Tap. Stack. Repeat.

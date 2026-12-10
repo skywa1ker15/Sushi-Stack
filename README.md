@@ -8,6 +8,7 @@ A 3D tower-stacking game for Android. Sushi slides in from alternating sides of 
 - 5 colour themes unlocked with stars, plus a Material You theme from the phone's wallpaper colours (Android 12+)
 - Daily missions with a bonus chest, chef rank ladder (XP), win streaks, fever mode with double coins
 - A modelled 3D environment and its own music mood for each world
+- Physically based rendering: studio reflections, grain-textured rice, wet-look fish, soft shadows, bloom, tilt-shift depth blur and colour grading, with an automatic quality step-down on slow devices and a settings switch
 - Perfect-drop combos, lucky golden pieces, life regeneration, 3-star ratings
 - Coins, daily gift streak, paid continue, roll shop
 - Synthesised music and sound effects, star/heart particles, fever mode, screen flashes and shake, haptics

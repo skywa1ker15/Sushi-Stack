@@ -117,7 +117,8 @@ const WORLD_ENV = [
     },
   },
   { // Koi Pond
-    ground: '#8fd3ea', tray: '#f2c38a', cloud: '#ffffff', orb: '#fff3a8', hemi: [0xffffff, 0xc4ecf8, 1.8], sun: [0xfffbea, 1.85],
+    groundMat: { roughness: 0.3, bumpScale: 0.25 },
+    ground: '#6fc3e2', tray: '#f2c38a', cloud: '#ffffff', orb: '#fff3a8', hemi: [0xffffff, 0xc4ecf8, 1.8], sun: [0xfffbea, 1.85],
     build(g) {
       add(g, roundCyl(2.95, 0.3, 0.1), clay('#c9c5bc'), 0, -0.44, 0);
       for (const [x, z, s] of [[-3.6, 1.6, 0.7], [3.8, 1.2, 0.85], [-4.6, -1.6, 0.6], [4.8, -2.4, 0.75], [1.6, -5, 0.9], [-2.2, -6, 0.7]]) {
@@ -228,7 +229,17 @@ export function buildEnv(w) {
   const def = WORLD_ENV[w] || WORLD_ENV[0];
   const root = new THREE.Group();
 
-  const ground = add(root, new THREE.CylinderGeometry(26, 26, 0.6, 56), clay(def.ground), 0, -0.6, 0);
+  const ground = add(root, new THREE.CylinderGeometry(60, 60, 0.6, 64), clay(def.ground, def.groundMat), 0, -0.6, 0);
+  // soft contact shadow where the serving board meets the ground
+  const sc = document.createElement('canvas');
+  sc.width = sc.height = 128;
+  const sg = sc.getContext('2d');
+  const gr = sg.createRadialGradient(64, 64, 18, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(30,16,40,0.55)'); gr.addColorStop(0.55, 'rgba(30,16,40,0.22)'); gr.addColorStop(1, 'rgba(30,16,40,0)');
+  sg.fillStyle = gr;
+  sg.fillRect(0, 0, 128, 128);
+  const blob = add(root, new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }), 0, -0.29, 0);
+  blob.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   const tray = add(root, new RoundedBoxGeometry(3.9, 0.3, 3.9, 4, 0.14), clay(def.tray), 0, -0.15, 0);
   tray.receiveShadow = true;
@@ -260,6 +271,7 @@ export function buildEnv(w) {
   return {
     group: root,
     hemi: def.hemi,
+    night: !!def.night,
     sun: def.sun,
     update(time, camX, camY) {
       for (const c of clouds) {

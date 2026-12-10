@@ -8,7 +8,7 @@ const defaults = () => ({
   best: 0,
   owned: [],
   daily: { last: null, streak: 0 },
-  settings: { sfx: true, music: true, haptics: true },
+  settings: { sfx: true, music: true, haptics: true, hq: true },
   tutorialDone: false,
   stats: { pieces: 0, perfects: 0 },
   theme: 'peach',

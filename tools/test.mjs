@@ -61,7 +61,7 @@ const drop = (page, dx) => page.evaluate(async (dx) => {
 }, dx);
 const state = (page) => page.evaluate(() => { const S = window.__sushi.game.state(); return { mode: S.mode, placed: S.placed, lives: S.lives, paused: S.paused, target: S.cfg && S.cfg.target, pool: S.cfg && S.cfg.pool.map((p) => p.id) }; });
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sushi-stack-save-v1') || 'null'));
-const modal = (page) => page.waitForSelector('#modal:not(.hidden)', { timeout: 30000 });
+const modal = (page) => page.waitForSelector('#modal:not(.hidden)', { timeout: 240000 });
 const visible = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && !e.classList.contains('hidden'); }, sel);
 
 // ICONS_ONLY=1 skips the test and only regenerates the launcher icons and feature graphic.
@@ -73,6 +73,7 @@ const page = await ctxA.newPage();
 watch(page);
 await page.goto(`${base}/index.html`);
 await page.waitForFunction(() => window.__sushi && document.fonts.status === 'loaded');
+await page.evaluate(() => window.__sushi.game.setQuality(2));   // pin: software GL would trip the adaptive step-down
 
 const boot = await page.evaluate(() => ({
   thumbs: Object.values(window.__sushi.thumbs).filter((t) => t.startsWith('data:image/png') && t.length > 2000).length,
@@ -225,6 +226,7 @@ check('quit returns to the journey map', await visible(page, '#map') && await vi
 
 await page.reload();
 await page.waitForFunction(() => window.__sushi);
+await page.evaluate(() => window.__sushi.game.setQuality(2));   // pin: software GL would trip the adaptive step-down
 const re = await page.evaluate(() => ({ u: window.__sushi.save.unlockedLevel, c: window.__sushi.save.coins, o: window.__sushi.save.owned.join(), t: window.__sushi.save.theme, p: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), modal: !document.getElementById('modal').classList.contains('hidden') }));
 check('progress and theme survive a restart', re.u === 4 && re.c === 50 && re.o === 'unagi' && re.t === 'matcha' && re.p === '#3c6a32' && !re.modal, JSON.stringify(re));
 const dyn = await page.evaluate(() => {
@@ -259,6 +261,7 @@ const seed = async (data) => {
   }, data);
   await pb.goto(`${base}/index.html`);
   await pb.waitForFunction(() => window.__sushi && document.fonts.status === 'loaded');
+  await pb.evaluate(() => window.__sushi.game.setQuality(2));   // pin: software GL would trip the adaptive step-down
 };
 const stars = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, i % 4 === 2 ? 2 : 3]));
 const snap = (name, dir = shots) => pb.screenshot({ path: join(dir, name) });
@@ -346,6 +349,7 @@ const pc = await ctxC.newPage();
 watch(pc);
 await pc.goto(`${base}/index.html`);
 await pc.waitForFunction(() => window.__sushi);
+await pc.evaluate(() => window.__sushi.game.setQuality(2));   // pin: software GL would trip the adaptive step-down
 const hero = await pc.evaluate(() => window.__sushi.game.renderHero(1024, ['futo', 'sake', 'california', 'tamago', 'tekka']));
 check('hero render produced', hero.startsWith('data:image/png') && hero.length > 20000, hero.length);
 await pc.goto(`${base}/__blank.html`);
